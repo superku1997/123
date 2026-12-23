@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeepay 测试平台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0b1220;
+    --card: rgba(17, 24, 39, .82);
+    --line: rgba(148, 163, 184, .18);
+    --line-strong: rgba(148, 163, 184, .32);
+    --text: #e5e7eb;
+    --muted: #94a3b8;
+    --blue: #1677ff;
+    --pass: #34d399;
+    --fail: #f87171;
+    --skip: #fbbf24;
+  }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(1100px 560px at 8% -12%, #1e3a8a 0%, transparent 58%),
+                radial-gradient(900px 500px at 108% 6%, #0e7490 0%, transparent 52%),
+                var(--bg);
+    color: var(--text);
+    padding: 26px 20px 60px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .page { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 13px; flex: none;
+    background: linear-gradient(135deg, #1677ff, #06b6d4);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px; color: #fff; letter-spacing: .5px;
+  }
+  h1 { font-size: 20px; font-weight: 600; }
+  .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .grow { flex: 1; }
+  .chip {
+    font-size: 12px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line-strong); color: var(--muted); background: rgba(2, 6, 23, .5);
+    display: inline-flex; align-items: center; gap: 7px; transition: border-color .15s;
+  }
+  .chip:hover { border-color: var(--blue); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+  .dot.on { background: var(--pass); box-shadow: 0 0 8px rgba(52, 211, 153, .8); }
+  .dot.off { background: var(--fail); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; box-shadow: 0 18px 44px rgba(0, 0, 0, .35);
+  }
+  .card + .card { margin-top: 16px; }
+  h2 { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  h2 .idx {
+    width: 20px; height: 20px; border-radius: 6px; font-size: 11.5px;
+    background: rgba(22, 119, 255, .18); color: #93c5fd;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  label { display: block; font-size: 12.5px; color: #cbd5e1; margin: 12px 0 6px; }
+  label:first-of-type { margin-top: 0; }
+  input[type=text], input[type=number] {
+    width: 100%; padding: 10px 12px; border-radius: 10px; font-size: 13.5px;
+    background: rgba(2, 6, 23, .6); color: var(--text);
+    border: 1px solid var(--line-strong); outline: none; transition: border-color .15s;
+    font-family: inherit;
+  }
+  input:focus { border-color: var(--blue); }
+  .row { display: flex; gap: 10px; align-items: flex-end; }
+  .row > div { flex: 1; min-width: 0; }
+  button {
+    padding: 10px 16px; border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+    font-size: 13.5px; font-weight: 500; color: #fff; font-family: inherit;
+    background: linear-gradient(135deg, #1677ff, #2563eb);
+    transition: filter .15s, transform .08s;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  button.ghost { background: transparent; border-color: var(--line-strong); color: #cbd5e1; }
+  button.ghost:hover { border-color: var(--blue); color: #93c5fd; }
+  button.mini { padding: 7px 11px; font-size: 12.5px; border-radius: 8px; }
+  .btnbar { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+  a.link { color: #93c5fd; font-size: 12.5px; text-decoration: none; }
+  a.link:hover { text-decoration: underline; }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .meta b { color: #e2e8f0; font-weight: 600; }
+  .hint { font-size: 12px; color: #64748b; margin-top: 10px; }
+  details { margin-top: 12px; }
+  summary { font-size: 12.5px; color: #93c5fd; cursor: pointer; outline: none; }
+  .codebox {
+    margin-top: 8px; padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.75;
+    background: rgba(2, 6, 23, .55); border: 1px dashed var(--line-strong);
+    color: #cbd5e1; font-family: Consolas, "Courier New", monospace; white-space: pre-wrap;
+  }
+  .casechips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 130px; overflow: auto; }
+  .casechip {
+    font-size: 11.5px; padding: 3px 8px; border-radius: 6px;
+    background: rgba(148, 163, 184, .1); color: #cbd5e1; border: 1px solid var(--line);
+  }
+  .casechip.off { opacity: .45; text-decoration: line-through; }
+
+  .bar { height: 6px; border-radius: 999px; background: rgba(148, 163, 184, .15); margin-top: 14px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1677ff, #06b6d4); transition: width .25s; }
+  .runstate { font-size: 12.5px; color: var(--muted); margin-top: 8px; min-height: 20px; }
+  .runstate.err { color: var(--fail); }
+  .runstate.ok { color: var(--pass); }
+
+  .reportwrap { display: grid; grid-template-columns: 250px 1fr; gap: 16px; }
+  @media (max-width: 900px) { .reportwrap { grid-template-columns: 1fr; } }
+  .rlist { max-height: 520px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .ritem {
+    padding: 10px 12px; border-radius: 10px; cursor: pointer;
+    background: rgba(2, 6, 23, .45); border: 1px solid var(--line);
+    transition: border-color .15s, background .15s;
+  }
+  .ritem:hover { border-color: var(--line-strong); }
+  .ritem.active { border-color: var(--blue); background: rgba(22, 119, 255, .1); }
+  .ritem .t { font-size: 12.5px; color: #e2e8f0; font-weight: 500; }
+  .ritem .m { font-size: 11.5px; color: var(--muted); margin-top: 3px; display: flex; gap: 8px; }
+  .ritem .rate { font-weight: 600; }
+  .empty { font-size: 12.5px; color: #64748b; padding: 14px 0; }
+
+  .stats { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .ring { position: relative; width: 106px; height: 106px; flex: none; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .inner {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .ring .num { font-size: 21px; font-weight: 700; letter-spacing: -.5px; }
+  .ring .cap { font-size: 10.5px; color: var(--muted); }
+  .kv { display: flex; gap: 26px; flex-wrap: wrap; }
+  .kv div { min-width: 62px; }
+  .kv .v { font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .kv .k { font-size: 11.5px; color: var(--muted); }
+  .v.pass { color: var(--pass); } .v.fail { color: var(--fail); } .v.skip { color: var(--skip); }
+
+  .tabs { display: flex; gap: 8px; margin: 18px 0 10px; flex-wrap: wrap; }
+  .tab {
+    font-size: 12.5px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    background: transparent; color: var(--muted); border: 1px solid var(--line-strong);
+  }
+  .tab.active { background: rgba(22, 119, 255, .16); color: #93c5fd; border-color: rgba(22, 119, 255, .45); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th {
+    text-align: left; font-weight: 500; color: var(--muted); padding: 9px 10px;
+    border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 12px;
+  }
+  td { padding: 9px 10px; border-bottom: 1px solid rgba(148, 163, 184, .09); vertical-align: top; }
+  tr.main:hover td { background: rgba(148, 163, 184, .05); }
+  tr.main { cursor: pointer; }
+  .tag {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500;
+  }
+  .tag.PASS { background: rgba(52, 211, 153, .15); color: var(--pass); border: 1px solid rgba(52, 211, 153, .35); }
+  .tag.FAIL { background: rgba(248, 113, 113, .14); color: var(--fail); border: 1px solid rgba(248, 113, 113, .35); }
+  .tag.SKIP { background: rgba(251, 191, 36, .14); color: var(--skip); border: 1px solid rgba(251, 191, 36, .35); }
+  .tag.ERROR { background: rgba(248, 113, 113, .14); color: var(--fail); border: 1px solid rgba(248, 113, 113, .35); }
+  .cname { color: #e2e8f0; }
+  .cname small { display: block; color: #64748b; font-size: 11px; }
+  tr.detail td { background: rgba(2, 6, 23, .5); padding: 12px 14px; }
+  .block { margin-bottom: 10px; }
+  .block:last-child { margin-bottom: 0; }
+  .block .bt { font-size: 11.5px; color: #93c5fd; margin-bottom: 4px; }
+  .block pre {
+    font-family: Consolas, "Courier New", monospace; font-size: 11.5px; line-height: 1.7;
+    color: #cbd5e1; white-space: pre-wrap; word-break: break-all;
+    background: rgba(2, 6, 23, .6); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+  }
+  .block pre.bad { border-color: rgba(248, 113, 113, .35); color: #fca5a5; }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+    padding: 11px 18px; border-radius: 11px; font-size: 13px; opacity: 0; pointer-events: none;
+    background: rgba(15, 23, 42, .96); border: 1px solid var(--line-strong);
+    transition: opacity .2s, transform .2s; z-index: 99; max-width: 80vw;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.err { border-color: rgba(248, 113, 113, .5); color: #fca5a5; }
+  .toast.ok { border-color: rgba(52, 211, 153, .5); color: #6ee7b7; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="logo">JP</div>
+    <div>
+      <h1>Jeepay 测试平台</h1>
+      <div class="sub">上传 CSV 用例 → 执行 → 生成报告，用来验证本地支付网关（9217）</div>
+    </div>
+    <div class="grow"></div>
+    <div class="chip" id="gwChip" title="点击重新检测">
+      <span class="dot" id="gwDot"></span><span id="gwText">检测网关…</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- 用例 -->
+    <div class="card">
+      <h2><span class="idx">1</span>测试用例</h2>
+      <div class="meta" id="caseInfo">还没有上传用例</div>
+      <div class="btnbar">
+        <input type="file" id="fileInput" accept=".csv,.xmind" hidden>
+        <button id="uploadBtn">选择用例文件</button>
+        <a class="link" href="/api/sample.csv">下载样例 CSV</a>
+        <a class="link" href="/api/sample.xmind">下载样例 XMind</a>
+      </div>
+      <div class="casechips" id="caseChips"></div>
+      <details>
+        <summary>用例文件格式（CSV / XMind）</summary>
+        <div class="codebox">【CSV】
+必需列：用例ID、用例名称、接口、请求参数
+可选列：期望code、期望字段、签名、启用、备注
+
+接口：query（查单） / unifiedOrder（下单） / refund（退款） / refundQuery（退款查询） / page（页面校验）
+请求参数：JSON 对象，写业务参数，公共参数也放这里
+  {"mchNo":"M1796954881","appId":"...","payOrderId":"...","version":"1.0","signType":"MD5","reqTime":"${reqTime}"}
+  ${reqTime} 执行时自动填当前毫秒时间戳；${payOrderId}、${mchOrderNo}、${refundOrderId}、${mchRefundNo} 取下方「执行配置」
+
+页面用例的请求参数不一样，写要校验的页面地址：
+  {"url":"file:///D:/.../一键支付.html","waitMs":3000}
+  平台用本机 Edge 无头渲染，可断言的字段：title（网页标题）、text（可见文字）、
+  controls（输入框/下拉/按钮的属性摘要）、html（渲染后的整段源码，含内联脚本里的提示文案）
+签名：正确（默认，平台自动算 sign）/ 错误 / 缺失
+期望code：留空或 * 表示不校验；支持 !0 表示不等于 0
+期望字段：JSON 对象，键是响应里的字段路径，值支持
+  "SUCCESS"            精确相等
+  "contains:验签失败"   包含；多个用 | 分隔表示任一命中即可
+  "notnull" / "null" / "exists"</div>
+        <div class="codebox">【XMind】.xmind 直接上传，平台会读里面的 content.json（Zen/2020+）或 content.xml（XMind 8）
+
+Jeepay 接口测试用例
+├─ 查单                      ← 分组，可以多层
+│  └─ TC-QRY-001 正常查单     ← 用例节点
+│     ├─ 用例ID：TC-QRY-001
+│     ├─ 接口：query
+│     ├─ 请求参数：{"mchNo":"...","payOrderId":"${payOrderId}",...}
+│     ├─ 期望code：0
+│     ├─ 期望字段：{"msg":"SUCCESS"}
+│     ├─ 签名：正确
+│     ├─ 启用：是
+│     └─ 备注：随便写
+
+规则：节点下面挂了「接口 / 请求参数」这类字段子节点，它才算一条用例；没有就是分组。
+字段名和 CSV 列名一致，全角冒号、半角冒号、等号都认。</div>
+      </details>
+    </div>
+
+    <!-- 执行 -->
+    <div class="card">
+      <h2><span class="idx">2</span>执行配置</h2>
+      <label>网关地址</label>
+      <input type="text" id="gateway" value="http://127.0.0.1:9217">
+      <div class="row">
+        <div>
+          <label>查询用的支付订单号（对应 ${payOrderId}）</label>
+          <input type="text" id="varPayOrderId" placeholder="留空则该用例记为「跳过」">
+        </div>
+        <button class="ghost mini" id="dbBtn" style="margin-bottom:1px">取库里最新</button>
+      </div>
+      <label>查询用商户订单号（对应 ${mchOrderNo}）</label>
+      <input type="text" id="varMchOrderNo" placeholder="留空则该用例记为「跳过」">
+      <div class="row">
+        <div>
+          <label>退款单号（对应 ${refundOrderId}）</label>
+          <input type="text" id="varRefundOrderId" placeholder="留空则「跳过」">
+        </div>
+        <div>
+          <label>商户退款单号（对应 ${mchRefundNo}）</label>
+          <input type="text" id="varMchRefundNo" placeholder="留空则「跳过」">
+        </div>
+      </div>
+      <label>报告名称</label>
+      <input type="text" id="reportName" placeholder="留空自动用时间命名">
+      <div class="btnbar">
+        <button id="runBtn">开始执行</button>
+        <span class="meta" id="runHint">共 0 条启用用例</span>
+      </div>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="runstate" id="runState"></div>
+    </div>
+  </div>
+
+  <!-- 报告 -->
+  <div class="card">
+    <h2><span class="idx">3</span>测试报告</h2>
+    <div class="reportwrap">
+      <aside class="rlist" id="reportList"><div class="empty">暂无报告</div></aside>
+      <main id="reportDetail"><div class="empty">执行一次测试后，这里会展示通过率与明细。</div></main>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = {
+  cases: () => fetch('/api/cases').then(r => r.json()),
+  reports: () => fetch('/api/reports').then(r => r.json()),
+  report: (id) => fetch('/api/report?id=' + id).then(r => r.json()),
+  upload: (payload) => fetch('/api/upload', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  }).then(r => r.json()),
+  run: (payload) => fetch('/api/run', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  }).then(r => r.json()),
+  progress: () => fetch('/api/progress').then(r => r.json()),
+  ping: (gw) => fetch('/api/ping?gateway=' + encodeURIComponent(gw)).then(r => r.json()),
+  latestOrder: () => fetch('/api/db/latest-order').then(r => r.json()),
+  drop: (id) => fetch('/api/report?id=' + id, {method: 'DELETE'}).then(r => r.json()),
+};
+
+const API_LABEL = {query: '查单', unifiedOrder: '下单', refund: '退款', refundQuery: '退款查询', page: '页面'};
+let state = {cases: null, reports: [], current: null, filter: 'ALL', enabledCount: 0};
+
+function toast(msg, kind) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (kind ? ' ' + kind : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = 'toast'; }, 3200);
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+/* ---------------- 网关检测 ---------------- */
+async function pingGateway() {
+  const gw = document.getElementById('gateway').value.trim();
+  const dot = document.getElementById('gwDot');
+  const txt = document.getElementById('gwText');
+  dot.className = 'dot';
+  txt.textContent = '检测网关…';
+  try {
+    const res = await API.ping(gw);
+    dot.className = 'dot ' + (res.ok ? 'on' : 'off');
+    txt.textContent = res.ok ? ('网关在线 · ' + res.cost_ms + 'ms') : '网关不可用';
+    txt.title = res.ok ? '' : (res.msg || '');
+  } catch (e) {
+    dot.className = 'dot off';
+    txt.textContent = '网关不可用';
+  }
+}
+
+/* ---------------- 用例 ---------------- */
+function renderCases(data) {
+  const info = document.getElementById('caseInfo');
+  const chips = document.getElementById('caseChips');
+  if (!data.exists) {
+    info.innerHTML = '还没有上传用例';
+    chips.innerHTML = '';
+    state.enabledCount = 0;
+    document.getElementById('runHint').textContent = '共 0 条启用用例';
+    return;
+  }
+  state.cases = data;
+  state.enabledCount = data.enabled;
+  info.innerHTML = '当前用例集 <b>' + esc(data.filename) + '</b> · 共 <b>' + data.total + '</b> 条，启用 <b>'
+    + data.enabled + '</b> 条 · 上传于 ' + esc(data.created_at);
+  chips.innerHTML = data.cases.map(c =>
+    '<span class="casechip' + (c.enabled ? '' : ' off') + '" title="' + esc(c.name) + '">'
+    + esc(c.case_id) + ' · ' + API_LABEL[c.api] + '</span>').join('');
+  document.getElementById('runHint').textContent = '共 ' + data.enabled + ' 条启用用例';
+}
+
+function toBase64(bytes) {
+  let bin = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
+
+async function upload(file) {
+  const buf = await file.arrayBuffer();
+  let payload;
+  if (/\.xmind$/i.test(file.name)) {
+    payload = {filename: file.name, contentBase64: toBase64(new Uint8Array(buf))};
+  } else {
+    let text = new TextDecoder('utf-8').decode(buf);
+    if (text.includes('\uFFFD')) {
+      try { text = new TextDecoder('gbk').decode(buf); } catch (e) {}
+    }
+    payload = {filename: file.name, content: text};
+  }
+  const res = await API.upload(payload);
+  if (!res.ok) { toast(res.msg || '上传失败', 'err'); return; }
+  toast('已载入 ' + res.total + ' 条用例（启用 ' + res.enabled + ' 条）', 'ok');
+  renderCases(await API.cases());
+}
+
+/* ---------------- 报告列表 ---------------- */
+function renderReportList() {
+  const box = document.getElementById('reportList');
+  if (!state.reports.length) { box.innerHTML = '<div class="empty">暂无报告</div>'; return; }
+  box.innerHTML = state.reports.map(r => {
+    const cls = r.pass_rate >= 100 ? 'v pass' : (r.pass_rate >= 60 ? 'v skip' : 'v fail');
+    return '<div class="ritem' + (state.current === r.id ? ' active' : '') + '" data-id="' + r.id + '">'
+      + '<div class="t">' + esc(r.name) + '</div>'
+      + '<div class="m"><span class="rate ' + cls + '">' + r.pass_rate + '%</span>'
+      + '<span>通过 ' + r.passed + '</span><span>失败 ' + r.failed + '</span></div>'
+      + '<div class="m">' + esc(r.started_at) + ' · ' + r.total + ' 条</div></div>';
+  }).join('');
+  box.querySelectorAll('.ritem').forEach(el => {
+    el.onclick = () => openReport(Number(el.dataset.id));
+  });
+}
+
+/* ---------------- 报告详情 ---------------- */
+async function openReport(id) {
+  const res = await API.report(id);
+  if (!res.ok) { toast(res.msg || '报告不存在', 'err'); return; }
+  state.current = id;
+  state.filter = 'ALL';
+  renderReportList();
+  renderDetail(res.report);
+}
+
+function ring(rate) {
+  const C = 2 * Math.PI * 46;
+  const len = C * Math.max(0, Math.min(100, rate)) / 100;
+  const color = rate >= 100 ? 'var(--pass)' : (rate >= 60 ? 'var(--skip)' : 'var(--fail)');
+  return '<div class="ring"><svg width="106" height="106" viewBox="0 0 106 106">'
+    + '<circle cx="53" cy="53" r="46" fill="none" stroke="rgba(148,163,184,.16)" stroke-width="9"/>'
+    + '<circle cx="53" cy="53" r="46" fill="none" stroke="' + color + '" stroke-width="9" '
+    + 'stroke-linecap="round" stroke-dasharray="' + len + ' ' + C + '"/></svg>'
+    + '<div class="inner"><div class="num" style="color:' + color + '">' + rate + '%</div>'
+    + '<div class="cap">通过率</div></div></div>';
+}
+
+function renderDetail(r) {
+  const box = document.getElementById('reportDetail');
+  const counts = {PASS: 0, FAIL: 0, SKIP: 0};
+  r.items.forEach(i => { counts[i.status] = (counts[i.status] || 0) + 1; });
+
+  const tabs = [['ALL', '全部 ' + r.items.length], ['PASS', '通过 ' + counts.PASS],
+                ['FAIL', '失败 ' + counts.FAIL], ['SKIP', '跳过 ' + counts.SKIP]];
+
+  box.innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px">
+        <div style="font-size:15px;font-weight:600">${esc(r.name)}</div>
+        <div class="meta" style="margin-top:4px">
+          ${esc(r.started_at)} · 网关 ${esc(r.gateway)} · 用例集 ${esc(r.filename || '-')} ·
+          总耗时 ${(r.duration_ms / 1000).toFixed(2)}s
+        </div>
+      </div>
+      <button class="ghost mini" id="exportBtn">导出 CSV</button>
+      <button class="ghost mini" id="delBtn">删除报告</button>
+    </div>
+    <div class="stats" style="margin-top:18px">
+      ${ring(r.pass_rate)}
+      <div class="kv">
+        <div><div class="v">${r.total}</div><div class="k">用例总数</div></div>
+        <div><div class="v pass">${r.passed}</div><div class="k">成功</div></div>
+        <div><div class="v fail">${r.failed}</div><div class="k">失败</div></div>
+        <div><div class="v skip">${r.skipped}</div><div class="k">跳过</div></div>
+        <div><div class="v">${(r.duration_ms / 1000).toFixed(2)}s</div><div class="k">耗时</div></div>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      ${tabs.map(([k, t]) => `<div class="tab${k === 'ALL' ? ' active' : ''}" data-k="${k}">${t}</div>`).join('')}
+    </div>
+    <div style="overflow:auto"><table id="itemTable"></table></div>
+  `;
+
+  box.querySelectorAll('.tab').forEach(el => {
+    el.onclick = () => {
+      state.filter = el.dataset.k;
+      box.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === el));
+      renderRows(r);
+    };
+  });
+  document.getElementById('exportBtn').onclick = () => exportCsv(r);
+  document.getElementById('delBtn').onclick = async () => {
+    if (!confirm('删除这份报告？')) return;
+    await API.drop(r.id);
+    state.current = null;
+    document.getElementById('reportDetail').innerHTML = '<div class="empty">报告已删除。</div>';
+    state.reports = (await API.reports()).reports;
+    renderReportList();
+    toast('报告已删除', 'ok');
+  };
+  renderRows(r);
+}
+
+function renderRows(r) {
+  const table = document.getElementById('itemTable');
+  const rows = r.items.filter(i => state.filter === 'ALL' || i.status === state.filter);
+  if (!rows.length) {
+    table.innerHTML = '<tr><td class="empty">这一类没有用例</td></tr>';
+    return;
+  }
+  let html = `<thead><tr><th>#</th><th>用例</th><th>接口</th><th>状态</th><th>期望 / 实际</th><th>耗时</th></tr></thead><tbody>`;
+  rows.forEach(i => {
+    const actual = 'code=' + (i.actual_code || '-') + (i.actual_msg ? ' ' + i.actual_msg : '');
+    html += `<tr class="main" data-id="${i.id}">
+      <td>${i.seq}</td>
+      <td><div class="cname">${esc(i.case_name)}<small>${esc(i.case_id)}</small></div></td>
+      <td>${API_LABEL[i.api] || esc(i.api)}</td>
+      <td><span class="tag ${i.status}">${i.status === 'PASS' ? '通过' : (i.status === 'SKIP' ? '跳过' : '失败')}</span></td>
+      <td style="color:#94a3b8">期望 ${esc(i.expected)}<br>实际 ${esc(actual)}</td>
+      <td>${i.cost_ms} ms</td>
+    </tr>
+    <tr class="detail" hidden><td colspan="6" data-for="${i.id}"></td></tr>`;
+  });
+  table.innerHTML = html + '</tbody>';
+
+  table.querySelectorAll('tr.main').forEach(tr => {
+    tr.onclick = () => {
+      const id = tr.dataset.id;
+      const detailRow = table.querySelector('tr.detail td[data-for="' + id + '"]').parentElement;
+      if (!detailRow.hidden) { detailRow.hidden = true; return; }
+      detailRow.hidden = false;
+      const cell = detailRow.firstElementChild;
+      if (cell.dataset.filled) return;
+      const item = r.items.find(x => String(x.id) === id);
+      cell.dataset.filled = '1';
+      cell.innerHTML =
+        `<div class="block"><div class="bt">校验结果</div><pre class="${item.status === 'PASS' ? '' : 'bad'}">${esc(item.detail || '-')}</pre></div>
+         <div class="block"><div class="bt">请求 · POST ${esc(item.url)}</div><pre>${esc(item.request_body || '-')}</pre></div>
+         <div class="block"><div class="bt">响应 · HTTP ${item.http_status == null ? '无' : item.http_status}</div><pre>${esc(item.response_body || '-')}</pre></div>`;
+    };
+  });
+}
+
+function exportCsv(r) {
+  const head = ['序号', '用例ID', '用例名称', '接口', '状态', '期望', '实际code', '实际msg', 'HTTP', '耗时ms', '校验结果', '请求', '响应'];
+  const lines = [head.join(',')];
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  r.items.forEach(i => {
+    lines.push([i.seq, i.case_id, i.case_name, i.api,
+      {PASS: '通过', FAIL: '失败', SKIP: '跳过', ERROR: '失败'}[i.status] || i.status,
+      i.expected, i.actual_code, i.actual_msg, i.http_status, i.cost_ms,
+      i.detail, i.request_body, i.response_body].map(q).join(','));
+  });
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Jeepay测试报告_' + r.id + '_' + r.started_at.replace(/[:\s-]/g, '') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------------- 执行 ---------------- */
+async function runTests() {
+  if (!state.cases) { toast('请先上传用例 CSV', 'err'); return; }
+  const btn = document.getElementById('runBtn');
+  const stateEl = document.getElementById('runState');
+  const fill = document.getElementById('barFill');
+  btn.disabled = true;
+  stateEl.className = 'runstate';
+  stateEl.textContent = '正在执行…';
+  fill.style.width = '0%';
+
+  const timer = setInterval(async () => {
+    try {
+      const p = await API.progress();
+      if (p.total) {
+        const pct = Math.round(p.done / p.total * 100);
+        fill.style.width = pct + '%';
+        stateEl.textContent = '执行中 ' + p.done + '/' + p.total + '（' + pct + '%）';
+      }
+    } catch (e) {}
+  }, 400);
+
+  try {
+    const res = await API.run({
+      gateway: document.getElementById('gateway').value.trim(),
+      name: document.getElementById('reportName').value.trim(),
+      vars: {
+        payOrderId: document.getElementById('varPayOrderId').value.trim(),
+        mchOrderNo: document.getElementById('varMchOrderNo').value.trim(),
+        refundOrderId: document.getElementById('varRefundOrderId').value.trim(),
+        mchRefundNo: document.getElementById('varMchRefundNo').value.trim(),
+      }
+    });
+    clearInterval(timer);
+    if (!res.ok) {
+      stateEl.className = 'runstate err';
+      stateEl.textContent = res.msg || '执行失败';
+      toast(res.msg || '执行失败', 'err');
+      return;
+    }
+    const s = res.summary;
+    fill.style.width = '100%';
+    stateEl.className = 'runstate ok';
+    stateEl.textContent = '完成：共 ' + s.total + ' 条，成功 ' + s.passed + '，失败 ' + s.failed
+      + '，跳过 ' + s.skipped + '，通过率 ' + s.pass_rate + '%（' + (s.duration_ms / 1000).toFixed(2) + 's）';
+    toast('执行完成，通过率 ' + s.pass_rate + '%', 'ok');
+    state.reports = (await API.reports()).reports;
+    renderReportList();
+    openReport(s.id);
+  } catch (e) {
+    clearInterval(timer);
+    stateEl.className = 'runstate err';
+    stateEl.textContent = '请求出错：' + e;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------------- 初始化 ---------------- */
+document.getElementById('uploadBtn').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange = (e) => {
+  const f = e.target.files[0];
+  if (f) upload(f);
+  e.target.value = '';
+};
+document.getElementById('runBtn').onclick = runTests;
+document.getElementById('gwChip').onclick = pingGateway;
+document.getElementById('gateway').addEventListener('change', pingGateway);
+document.getElementById('dbBtn').onclick = async () => {
+  const res = await API.latestOrder();
+  if (!res.ok) { toast(res.msg || '取订单号失败', 'err'); return; }
+  document.getElementById('varPayOrderId').value = res.payOrderId || '';
+  document.getElementById('varMchOrderNo').value = res.mchOrderNo || '';
+  document.getElementById('varRefundOrderId').value = res.refundOrderId || '';
+  document.getElementById('varMchRefundNo').value = res.mchRefundNo || '';
+  toast('已填入 ' + res.payOrderId + (res.refundOrderId ? ' / 退款单 ' + res.refundOrderId : '（暂无退款单）'), 'ok');
+};
+
+(async function init() {
+  pingGateway();
+  renderCases(await API.cases());
+  state.reports = (await API.reports()).reports;
+  renderReportList();
+  if (state.reports.length) openReport(state.reports[0].id);
+})();
+</script>
+</body>
+</html>

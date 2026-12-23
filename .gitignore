@@ -1,0 +1,43 @@
+﻿# 编辑器
+.vscode/
+.idea/
+
+# 第三方源码，不入库
+jeepay/
+jeepay-ui/
+
+# 日志和临时文件
+*.log
+*.tmp
+
+# 依赖目录
+node_modules/
+__pycache__/
+*.pyc
+
+# 本地环境配置
+.env
+*.local
+
+# 系统文件
+.DS_Store
+Thumbs.db
+# 浏览器缓存与用户数据
+scripts/.chrome-profile/
+
+# 日志、截图和运行产物
+scripts/logs/
+*.log
+*.png
+
+# 支付流水、账单、对账数据
+scripts/对账单/
+
+# 本地数据库
+*.db
+*.sqlite
+
+# 压缩包
+*.zip
+scripts/收银台助手.py
+scripts/收银台助手.py

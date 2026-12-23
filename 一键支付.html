@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeepay 本地一键支付（支付宝沙箱）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #1e3a8a 0%, transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, #0e7490 0%, transparent 55%),
+                #0b1220;
+    color: #e5e7eb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .card {
+    width: 100%;
+    max-width: 520px;
+    background: rgba(17, 24, 39, .82);
+    border: 1px solid rgba(148, 163, 184, .18);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(8px);
+  }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: linear-gradient(135deg, #1677ff, #06b6d4);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 18px; color: #fff;
+  }
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: .3px; }
+  .sub { font-size: 12px; color: #94a3b8; margin: 6px 0 22px; }
+  .badge {
+    display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: rgba(22, 119, 255, .16); color: #93c5fd; border: 1px solid rgba(22, 119, 255, .35);
+    margin-left: 8px; vertical-align: middle;
+  }
+  label { display: block; font-size: 13px; color: #cbd5e1; margin: 14px 0 6px; }
+  input, select {
+    width: 100%; padding: 11px 12px; border-radius: 10px; font-size: 14px;
+    background: rgba(2, 6, 23, .6); color: #e5e7eb;
+    border: 1px solid rgba(148, 163, 184, .25);
+    outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: #1677ff; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .btn {
+    width: 100%; margin-top: 18px; padding: 13px 16px; border: none; border-radius: 12px;
+    font-size: 15px; font-weight: 600; cursor: pointer; color: #fff;
+    background: linear-gradient(135deg, #1677ff, #2563eb);
+    transition: transform .08s, filter .15s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.ghost {
+    background: transparent; border: 1px solid rgba(148, 163, 184, .35); color: #cbd5e1;
+  }
+  .result { margin-top: 20px; display: none; }
+  .result.show { display: block; }
+  .order {
+    background: rgba(2, 6, 23, .55); border: 1px solid rgba(148, 163, 184, .18);
+    border-radius: 12px; padding: 14px 16px; font-size: 13px; color: #cbd5e1;
+  }
+  .order div { display: flex; justify-content: space-between; padding: 4px 0; gap: 12px; }
+  .order span:first-child { color: #94a3b8; }
+  .order span:last-child { word-break: break-all; text-align: right; }
+  .paylink {
+    display: block; text-align: center; margin-top: 14px; padding: 13px;
+    border-radius: 12px; text-decoration: none; font-weight: 600; color: #052e16;
+    background: linear-gradient(135deg, #34d399, #10b981);
+  }
+  .paylink:hover { filter: brightness(1.06); }
+  .qrbox { margin-top: 14px; text-align: center; }
+  .qrbox img { width: 210px; height: 210px; background: #fff; padding: 8px; border-radius: 12px; }
+  .msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+  .msg.err { color: #f87171; }
+  .msg.ok { color: #34d399; }
+  .msg.info { color: #93c5fd; }
+  .tips { margin-top: 20px; font-size: 12px; line-height: 1.7; color: #7f8ea3; border-top: 1px dashed rgba(148,163,184,.2); padding-top: 14px; }
+  .tips b { color: #cbd5e1; font-weight: 600; }
+  .scngrid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .scn {
+    width: auto; margin: 0; padding: 8px 12px; font-size: 12.5px; font-weight: 500;
+    border-radius: 9px; background: rgba(148, 163, 184, .1); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, .28); cursor: pointer; transition: border-color .15s, color .15s;
+  }
+  .scn:hover { border-color: #1677ff; color: #93c5fd; }
+  .scn:disabled { opacity: .5; cursor: not-allowed; }
+  .expect {
+    display: none; margin-top: 10px; padding: 9px 11px; font-size: 12.5px; color: #94a3b8;
+    background: rgba(2, 6, 23, .45); border: 1px dashed rgba(148, 163, 184, .25); border-radius: 9px;
+  }
+  .expect.show { display: block; }
+  .expect b { color: #fbbf24; }
+  .raw {
+    display: none; margin-top: 8px; padding: 10px; font-family: Consolas, "Courier New", monospace;
+    font-size: 12px; color: #cbd5e1; line-height: 1.6; white-space: pre-wrap; word-break: break-all;
+    background: rgba(2, 6, 23, .55); border: 1px solid rgba(148, 163, 184, .18); border-radius: 9px;
+  }
+  .raw.show { display: block; }
+  .hint { font-size: 12px; color: #f87171; margin-top: 6px; display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <div class="logo">J</div>
+    <h1>本地一键支付<span class="badge">支付宝沙箱</span></h1>
+  </div>
+  <div class="sub">Jeepay 测试商户 · 电脑端网页支付，无需手机 App</div>
+
+  <div class="row">
+    <div>
+      <label>支付金额（元，单笔上限 50000）</label>
+      <input id="amount" type="number" min="0.01" max="50000" step="0.01" value="0.01">
+    </div>
+    <div>
+      <label>支付方式</label>
+      <select id="wayCode">
+        <option value="ALI_PC">支付宝 PC 网站支付</option>
+        <option value="ALI_QR">支付宝扫码（手机扫码）</option>
+      </select>
+    </div>
+  </div>
+
+  <label>商品标题</label>
+  <input id="subject" type="text" value="本地联调测试商品" maxlength="60">
+
+  <label>订单有效期（秒，可选；留空默认 2 小时，填 60 可测试“订单关闭”）</label>
+  <input id="expiredTime" type="number" min="10" placeholder="例如 60">
+
+  <button class="btn" id="payBtn">立即支付</button>
+
+  <div class="result" id="result">
+    <div class="order">
+      <div><span>支付订单号</span><span id="rPayOrderId">-</span></div>
+      <div><span>商户订单号</span><span id="rMchOrderNo">-</span></div>
+      <div><span>金额</span><span id="rAmount">-</span></div>
+      <div><span>状态</span><span id="rState">-</span></div>
+    </div>
+    <a class="paylink" id="rPayLink" target="_blank" rel="noopener">前往支付宝收银台付款（自动登录）→</a>
+    <div class="qrbox" id="qrBox" style="display:none"><img id="qrImg" alt="支付二维码"></div>
+    <button class="btn ghost" id="queryBtn" style="margin-top:12px">查询支付结果</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+
+  <div style="margin-top:22px;border-top:1px dashed rgba(148,163,184,.2);padding-top:16px">
+    <div style="font-size:14px;font-weight:600;color:#cbd5e1;margin-bottom:4px">订单退款（沙箱）</div>
+    <label>支付订单号</label>
+    <input id="refundPayOrderId" placeholder="下单/查询成功后自动填充，也可手动填历史订单号（P 开头）">
+    <div class="row">
+      <div>
+        <label>退款金额（元）</label>
+        <input id="refundAmount" type="number" min="0.01" step="0.01" value="0.01">
+      </div>
+      <div>
+        <label>退款原因</label>
+        <input id="refundReason" type="text" value="联调测试退款" maxlength="60">
+      </div>
+    </div>
+    <button class="btn ghost" id="refundBtn" style="margin-top:16px">申请退款</button>
+    <label>退款单号（发起退款后自动填充；查历史退款可手动填 R 开头单号）</label>
+    <input id="refundOrderIdInput" placeholder="例如 R2132468679445393410">
+    <button class="btn ghost" id="refundQueryBtn" style="margin-top:10px">查询退款状态</button>
+    <div class="msg" id="refundMsg"></div>
+  </div>
+
+  <div style="margin-top:22px;border-top:1px dashed rgba(148,163,184,.2);padding-top:16px">
+    <div style="font-size:14px;font-weight:600;color:#cbd5e1;margin-bottom:4px">
+      异常场景模拟
+      <span class="badge" style="background:rgba(248,113,113,.14);color:#fca5a5;border-color:rgba(248,113,113,.3)">测开</span>
+    </div>
+    <div style="font-size:12px;color:#94a3b8;margin-top:4px">点击直接构造对应异常请求，下方展示预期结果与网关原始返回</div>
+    <div class="scngrid" id="scnGrid">
+      <button class="scn" data-scn="mch_app_mismatch">商户号与appId不匹配</button>
+      <button class="scn" data-scn="app_not_exists">应用号不存在</button>
+      <button class="scn" data-scn="sign_error">签名错误</button>
+      <button class="scn" data-scn="amount_exceed">金额超限</button>
+      <button class="scn" data-scn="insufficient">余额不足（大额）</button>
+      <button class="scn" data-scn="mch_disabled">商户已停用（需DB）</button>
+      <button class="scn" data-scn="app_disabled">应用已停用（需DB）</button>
+    </div>
+    <div class="expect" id="scnExpect"></div>
+    <div class="raw" id="scnRaw"></div>
+    <div class="msg" id="scnMsg"></div>
+  </div>
+
+  <div class="tips">
+    <b>沙箱付款方式：</b>点击上方按钮，脚本会用受控浏览器打开收银台，自动切换到电脑支付并填好沙箱账号（需先运行 <code>python scripts\收银台助手.py</code>），<b>支付密码由你手动输入</b>后完成付款。<br>
+    <b>说明：</b>本页仅用于本地联调，签名用的 appSecret 写在页面内，请勿用于生产环境。
+  </div>
+</div>
+
+<script>
+/* ---------- 配置：本地测试商户 ---------- */
+const CFG = {
+  gateway: 'http://localhost:9217',
+  mchNo: 'M1796954881',
+  appId: '6b1b5b02bd89f79beb013fa3',
+  appSecret: 'YP2D5XiNi7stFdluzKITgcwOrDB1QvSZJ8xKMoMfOA0aF0BqAUVQbfWmY0RZIEw4Xh0vmrtsdWTzKHtz4HEDfatOt9a12UZMlKWWb9S78yoa0t3uJGDZGW04VVNwXbeI',
+  notifyUrl: 'http://127.0.0.1:9218/api/anon/paytestNotify/payOrder'
+};
+
+/* 单笔支付金额上限（元），与页面输入框 max 保持一致 */
+const MAX_YUAN = 50000;
+
+/* ---------- 精简 MD5（Joseph Myers 实现） ---------- */
+function safeAdd(x, y) {
+  const lsw = (x & 0xFFFF) + (y & 0xFFFF);
+  const msw = (x >> 16) + (y >> 16) + (lsw >> 16);
+  return (msw << 16) | (lsw & 0xFFFF);
+}
+function bitRotateLeft(num, cnt) { return (num << cnt) | (num >>> (32 - cnt)); }
+function md5cmn(q, a, b, x, s, t) { return safeAdd(bitRotateLeft(safeAdd(safeAdd(a, q), safeAdd(x, t)), s), b); }
+function md5ff(a, b, c, d, x, s, t) { return md5cmn((b & c) | (~b & d), a, b, x, s, t); }
+function md5gg(a, b, c, d, x, s, t) { return md5cmn((b & d) | (c & ~d), a, b, x, s, t); }
+function md5hh(a, b, c, d, x, s, t) { return md5cmn(b ^ c ^ d, a, b, x, s, t); }
+function md5ii(a, b, c, d, x, s, t) { return md5cmn(c ^ (b | ~d), a, b, x, s, t); }
+function md5cycle(x, k) {
+  let a = x[0], b = x[1], c = x[2], d = x[3];
+  a = md5ff(a, b, c, d, k[0], 7, -680876936);  d = md5ff(d, a, b, c, k[1], 12, -389564586);
+  c = md5ff(c, d, a, b, k[2], 17, 606105819);  b = md5ff(b, c, d, a, k[3], 22, -1044525330);
+  a = md5ff(a, b, c, d, k[4], 7, -176418897);  d = md5ff(d, a, b, c, k[5], 12, 1200080426);
+  c = md5ff(c, d, a, b, k[6], 17, -1473231341);b = md5ff(b, c, d, a, k[7], 22, -45705983);
+  a = md5ff(a, b, c, d, k[8], 7, 1770035416);  d = md5ff(d, a, b, c, k[9], 12, -1958414417);
+  c = md5ff(c, d, a, b, k[10], 17, -42063);    b = md5ff(b, c, d, a, k[11], 22, -1990404162);
+  a = md5ff(a, b, c, d, k[12], 7, 1804603682); d = md5ff(d, a, b, c, k[13], 12, -40341101);
+  c = md5ff(c, d, a, b, k[14], 17, -1502002290);b = md5ff(b, c, d, a, k[15], 22, 1236535329);
+  a = md5gg(a, b, c, d, k[1], 5, -165796510);  d = md5gg(d, a, b, c, k[6], 9, -1069501632);
+  c = md5gg(c, d, a, b, k[11], 14, 643717713); b = md5gg(b, c, d, a, k[0], 20, -373897302);
+  a = md5gg(a, b, c, d, k[5], 5, -701558691);  d = md5gg(d, a, b, c, k[10], 9, 38016083);
+  c = md5gg(c, d, a, b, k[15], 14, -660478335);b = md5gg(b, c, d, a, k[4], 20, -405537848);
+  a = md5gg(a, b, c, d, k[9], 5, 568446438);   d = md5gg(d, a, b, c, k[14], 9, -1019803690);
+  c = md5gg(c, d, a, b, k[3], 14, -187363961); b = md5gg(b, c, d, a, k[8], 20, 1163531501);
+  a = md5gg(a, b, c, d, k[13], 5, -1444681467);d = md5gg(d, a, b, c, k[2], 9, -51403784);
+  c = md5gg(c, d, a, b, k[7], 14, 1735328473); b = md5gg(b, c, d, a, k[12], 20, -1926607734);
+  a = md5hh(a, b, c, d, k[5], 4, -378558);     d = md5hh(d, a, b, c, k[8], 11, -2022574463);
+  c = md5hh(c, d, a, b, k[11], 16, 1839030562);b = md5hh(b, c, d, a, k[14], 23, -35309556);
+  a = md5hh(a, b, c, d, k[1], 4, -1530992060); d = md5hh(d, a, b, c, k[4], 11, 1272893353);
+  c = md5hh(c, d, a, b, k[7], 16, -155497632); b = md5hh(b, c, d, a, k[10], 23, -1094730640);
+  a = md5hh(a, b, c, d, k[13], 4, 681279174);  d = md5hh(d, a, b, c, k[0], 11, -358537222);
+  c = md5hh(c, d, a, b, k[3], 16, -722521979); b = md5hh(b, c, d, a, k[6], 23, 76029189);
+  a = md5hh(a, b, c, d, k[9], 4, -640364487);  d = md5hh(d, a, b, c, k[12], 11, -421815835);
+  c = md5hh(c, d, a, b, k[15], 16, 530742520); b = md5hh(b, c, d, a, k[2], 23, -995338651);
+  a = md5ii(a, b, c, d, k[0], 6, -198630844);  d = md5ii(d, a, b, c, k[7], 10, 1126891415);
+  c = md5ii(c, d, a, b, k[14], 15, -1416354905);b = md5ii(b, c, d, a, k[5], 21, -57434055);
+  a = md5ii(a, b, c, d, k[12], 6, 1700485571); d = md5ii(d, a, b, c, k[3], 10, -1894986606);
+  c = md5ii(c, d, a, b, k[10], 15, -1051523);  b = md5ii(b, c, d, a, k[1], 21, -2054922799);
+  a = md5ii(a, b, c, d, k[8], 6, 1873313359);  d = md5ii(d, a, b, c, k[15], 10, -30611744);
+  c = md5ii(c, d, a, b, k[6], 15, -1560198380);b = md5ii(b, c, d, a, k[13], 21, 1309151649);
+  a = md5ii(a, b, c, d, k[4], 6, -145523070);  d = md5ii(d, a, b, c, k[11], 10, -1120210379);
+  c = md5ii(c, d, a, b, k[2], 15, 718787259);  b = md5ii(b, c, d, a, k[9], 21, -343485551);
+  x[0] = safeAdd(a, x[0]); x[1] = safeAdd(b, x[1]); x[2] = safeAdd(c, x[2]); x[3] = safeAdd(d, x[3]);
+}
+function md5blk(s) {
+  const blks = [];
+  for (let i = 0; i < 64; i += 4) {
+    blks[i >> 2] = s.charCodeAt(i) | (s.charCodeAt(i + 1) << 8) | (s.charCodeAt(i + 2) << 16) | (s.charCodeAt(i + 3) << 24);
+  }
+  return blks;
+}
+function md51(s) {
+  const n = s.length;
+  const state = [1732584193, -271733879, -1732584194, 271733878];
+  let i;
+  for (i = 64; i <= s.length; i += 64) md5cycle(state, md5blk(s.substring(i - 64, i)));
+  s = s.substring(i - 64);
+  const tail = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (i = 0; i < s.length; i++) tail[i >> 2] |= s.charCodeAt(i) << ((i % 4) << 3);
+  tail[i >> 2] |= 0x80 << ((i % 4) << 3);
+  if (i > 55) { md5cycle(state, tail); for (i = 0; i < 16; i++) tail[i] = 0; }
+  tail[14] = n * 8;
+  md5cycle(state, tail);
+  return state;
+}
+function rhex(n) {
+  let s = '';
+  for (let j = 0; j < 4; j++) s += ((n >> (j * 8 + 4)) & 0x0F).toString(16) + ((n >> (j * 8)) & 0x0F).toString(16);
+  return s;
+}
+function md5(str) {
+  const bytes = unescape(encodeURIComponent(str));
+  const x = md51(bytes);
+  let out = '';
+  for (let i = 0; i < x.length; i++) out += rhex(x[i]);
+  return out.toUpperCase();
+}
+
+/* ---------- Jeepay 签名：除 sign 外非空参数按 key 字典序拼接 + &key=appSecret ---------- */
+function buildSign(params, secret) {
+  const keys = Object.keys(params)
+    .filter(k => k !== 'sign' && params[k] !== null && params[k] !== undefined && String(params[k]) !== '')
+    .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
+  const str = keys.map(k => k + '=' + params[k]).join('&') + '&key=' + secret;
+  return md5(str);
+}
+
+/* ---------- 页面逻辑 ---------- */
+const $ = id => document.getElementById(id);
+let lastOrder = null;
+/* 本页退款记录：payOrderId -> { refunded: 累计退款(分), isFull: 是否已全额退 } */
+const refundInfoMap = {};
+
+function showMsg(text, type) {
+  const el = $('msg');
+  el.className = 'msg ' + (type || 'info');
+  el.textContent = text || '';
+}
+
+async function post(path, params) {
+  const resp = await fetch(CFG.gateway + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+    body: JSON.stringify(params)
+  });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  return resp.json();
+}
+
+$('payBtn').addEventListener('click', async () => {
+  const btn = $('payBtn');
+  const yuan = parseFloat($('amount').value);
+  if (!(yuan > 0)) { showMsg('请输入正确的金额', 'err'); return; }
+  if (yuan > MAX_YUAN) { showMsg('单笔支付金额不能超过 ' + MAX_YUAN + ' 元（当前 ' + yuan + ' 元）', 'err'); return; }
+  const amount = Math.round(yuan * 100);
+  const subject = ($('subject').value || '本地联调测试商品').trim();
+  const wayCode = $('wayCode').value;
+
+  const params = {
+    mchNo: CFG.mchNo,
+    appId: CFG.appId,
+    mchOrderNo: 'W' + Date.now(),
+    wayCode: wayCode,
+    amount: amount,
+    currency: 'CNY',
+    subject: subject,
+    body: subject,
+    clientIp: '127.0.0.1',
+    notifyUrl: CFG.notifyUrl,
+    signType: 'MD5',
+    version: '1.0',
+    reqTime: Date.now().toString()
+  };
+  const expired = parseInt($('expiredTime').value, 10);
+  if (expired > 0) params.expiredTime = expired;
+  params.sign = buildSign(params, CFG.appSecret);
+
+  btn.disabled = true;
+  showMsg('正在创建订单…', 'info');
+  $('result').classList.remove('show');
+  try {
+    const res = await post('/api/pay/unifiedOrder', params);
+    if (res.code !== 0) throw new Error(res.msg || ('下单失败 code=' + res.code));
+    const d = res.data;
+    lastOrder = d;
+    d.amount = amount; // 记录订单金额（分），供退款时判断全额/部分
+    $('rPayOrderId').textContent = d.payOrderId;
+    $('rMchOrderNo').textContent = d.mchOrderNo;
+    $('rAmount').textContent = yuan.toFixed(2) + ' 元';
+    $('rState').textContent = '待支付';
+    $('refundPayOrderId').value = d.payOrderId;
+    $('refundAmount').value = yuan.toFixed(2);
+    refundHint();
+
+    const dt = d.payDataType || '';
+    // ALI_QR 返回 codeUrl：payData 是二维码内容（如 https://qr.alipay.com/xxx），
+    // 必须渲染成二维码；若用浏览器直接打开，PC 端会被支付宝跳到 App 下载页。
+    const isQr = dt === 'codeUrl' || dt === 'codeImgUrl' || wayCode === 'ALI_QR' || wayCode === 'WX_NATIVE';
+
+    if (!isQr && (dt === 'payurl' || dt === 'form' || /^https?:\/\//.test(d.payData))) {
+      $('rPayLink').style.display = 'block';
+      $('rPayLink').href = d.payData;
+      $('rPayLink').textContent = '前往支付宝收银台付款（自动登录）→';
+      $('qrBox').style.display = 'none';
+      showMsg('订单创建成功，点击下方按钮去支付宝沙箱收银台付款', 'ok');
+    } else {
+      $('rPayLink').style.display = 'none';
+      $('qrImg').src = dt === 'codeImgUrl'
+        ? d.payData
+        : 'https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=' + encodeURIComponent(d.payData);
+      $('qrBox').style.display = 'block';
+      showMsg('订单创建成功，请用支付宝 App 扫码支付（二维码内容：' + d.payData + '）', 'ok');
+    }
+    $('result').classList.add('show');
+    pollPayOrder(true); // 下单成功后自动查询，无需手动点「查询支付结果」
+  } catch (e) {
+    showMsg('下单失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+let polling = false;
+
+/* 支付结果轮询：auto=true 时由下单成功自动触发（先留 3 秒展示二维码/链接） */
+async function pollPayOrder(auto) {
+  if (!lastOrder || polling) return;
+  polling = true;
+  const btn = $('queryBtn');
+  const stateMap = { 0: '订单生成', 1: '待支付', 2: '支付成功', 3: '支付失败', 4: '已撤销', 5: '已退款', 6: '订单关闭' };
+  const start = Date.now();
+  btn.disabled = true;
+  try {
+    if (auto) await new Promise(r => setTimeout(r, 8000));
+    for (let i = 0; i < 30; i++) {
+      // 页面切到后台时暂停，不消耗查询次数
+      while (document.hidden) await new Promise(r => setTimeout(r, 1000));
+      const params = {
+        mchNo: CFG.mchNo,
+        appId: CFG.appId,
+        payOrderId: lastOrder.payOrderId,
+        signType: 'MD5',
+        version: '1.0',
+        reqTime: Date.now().toString()
+      };
+      params.sign = buildSign(params, CFG.appSecret);
+
+      const res = await post('/api/pay/query', params);
+      if (res.code !== 0) throw new Error(res.msg || '查询失败');
+      const st = res.data.state;
+      $('rState').textContent = stateMap[st] || ('未知(' + st + ')');
+
+      if (st === 2) {
+        // 支付状态不因退款改变，这里结合本页退款记录补充展示
+        const info = refundInfoMap[lastOrder.payOrderId];
+        if (info && info.refunded > 0) {
+          $('rState').textContent = info.isFull ? '已退款（全额）' : '支付成功（部分退款）';
+          showMsg((info.isFull ? '已全额退款' : '已部分退款 ¥' + (info.refunded / 100).toFixed(2)) + '；退款不改变支付状态，退款详情见「查询退款状态」', 'ok');
+        } else {
+          showMsg('支付成功！', 'ok');
+        }
+        return;
+      }
+      if (st === 5) { showMsg('已退款', 'ok'); return; }
+      if (st !== 0 && st !== 1) { showMsg('当前状态：' + (stateMap[st] || st), 'info'); return; }
+
+      showMsg('第 ' + (i + 1) + ' 次查询：' + (stateMap[st] || st) + '，自动继续查询…（已等待 ' + Math.round((Date.now() - start) / 1000) + ' 秒）', 'info');
+      await new Promise(r => setTimeout(r, 4000));
+    }
+    showMsg('等待 2 分钟仍为待支付，请稍后再试', 'err');
+  } catch (e) {
+    showMsg('查询失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    polling = false;
+  }
+}
+
+$('queryBtn').addEventListener('click', () => pollPayOrder(false));
+
+/* 前往收银台：优先调用本地收银台助手自动登录，助手未启动则退回普通打开 */
+$('rPayLink').addEventListener('click', async (e) => {
+  const url = $('rPayLink').href;
+  if (!url || !/^https?:/.test(url)) return;
+  e.preventDefault();
+  try {
+    const ping = await fetch('http://127.0.0.1:9219/ping', { cache: 'no-store' });
+    if (ping.ok) {
+      const r = await fetch('http://127.0.0.1:9219/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url })
+      });
+      const j = await r.json();
+      if (j.code === 0) {
+        showMsg('已打开受控浏览器，正在自动登录沙箱账号…登录后请确认付款', 'ok');
+        return;
+      }
+      showMsg('自动登录失败：' + (j.msg || '未知错误'), 'err');
+      return;
+    }
+  } catch (err) { /* 助手未启动，走普通打开 */ }
+  window.open(url, '_blank');
+});
+
+$('refundBtn').addEventListener('click', async () => {
+  const btn = $('refundBtn');
+  const msgEl = $('refundMsg');
+  const setMsg = (text, type) => { msgEl.className = 'msg ' + (type || 'info'); msgEl.textContent = text || ''; };
+
+  const payOrderId = ($('refundPayOrderId').value || '').trim();
+  const yuan = parseFloat($('refundAmount').value);
+  const reason = ($('refundReason').value || '测试退款').trim();
+  if (!payOrderId) { setMsg('请填写支付订单号', 'err'); return; }
+  if (!(yuan > 0)) { setMsg('请输入正确的退款金额', 'err'); return; }
+
+  const params = {
+    mchNo: CFG.mchNo,
+    appId: CFG.appId,
+    payOrderId: payOrderId,
+    mchRefundNo: 'R' + Date.now(),
+    refundAmount: Math.round(yuan * 100),
+    currency: 'CNY',
+    refundReason: reason,
+    clientIp: '127.0.0.1',
+    signType: 'MD5',
+    version: '1.0',
+    reqTime: Date.now().toString()
+  };
+  params.sign = buildSign(params, CFG.appSecret);
+
+  btn.disabled = true;
+  setMsg('正在申请退款…', 'info');
+  try {
+    // 支付宝沙箱网关偶发 504 / SYSTEM_ERROR，对「系统异常」类失败自动重试最多 3 次（每次换新 mchRefundNo）
+    let res = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      params.mchRefundNo = 'R' + Date.now() + attempt;
+      params.reqTime = Date.now().toString();
+      params.sign = buildSign(params, CFG.appSecret);
+      res = await post('/api/refund/refundOrder', params);
+
+      if (res.code !== 0) break; // 业务性错误（如在途退款/金额超限），不重试
+
+      const s0 = res.data.state;
+      const ec0 = res.data.errCode || '';
+      const isSys0 = /SYSTEM_ERROR/i.test(ec0) || (res.data.errMsg || '').indexOf('系统异常') >= 0;
+      if (attempt < 3 && s0 === 3 && isSys0) {
+        setMsg('第 ' + attempt + ' 次退款失败（' + (res.data.errMsg || ec0) + '），3 秒后自动重试…', 'info');
+        await new Promise(r => setTimeout(r, 3000));
+        continue;
+      }
+      break;
+    }
+    if (res.code !== 0) throw new Error(res.msg || ('退款失败 code=' + res.code));
+
+    const stMap = { 0: '订单生成', 1: '退款中', 2: '退款成功', 3: '退款失败', 4: '退款关闭' };
+    const st = res.data.state;
+    const payAmt = res.data.payAmount;     // 订单金额（分）
+    const refAmt = res.data.refundAmount;  // 本次退款金额（分）
+    const refundNo = res.data.refundOrderId;
+    const fmt = c => (typeof c === 'number' ? (c / 100).toFixed(2) : '?');
+    $('refundOrderIdInput').value = refundNo; // 供「查询退款状态」使用
+
+    // 退款成功后查一次订单最新状态：state=5 表示已全额退完，2 表示仍在支付成功（部分退款）
+    let orderState = null;
+    if (st === 2) {
+      try {
+        const qp = {
+          mchNo: CFG.mchNo,
+          appId: CFG.appId,
+          payOrderId: payOrderId,
+          signType: 'MD5',
+          version: '1.0',
+          reqTime: Date.now().toString()
+        };
+        qp.sign = buildSign(qp, CFG.appSecret);
+        const q = await post('/api/pay/query', qp);
+        if (q.code === 0 && q.data) orderState = q.data.state;
+      } catch (e) { /* 查单失败时退回按金额判断 */ }
+    }
+    const isFull = orderState === 5 || (orderState === null && typeof payAmt === 'number' && refAmt >= payAmt);
+
+    if (st === 2) {
+      // 记录本页退款，供「查询支付结果」补充展示
+      const rec = refundInfoMap[payOrderId] || { refunded: 0, isFull: false };
+      rec.refunded += (typeof refAmt === 'number' ? refAmt : 0);
+      if (isFull) rec.isFull = true;
+      refundInfoMap[payOrderId] = rec;
+
+      if (isFull) {
+        setMsg('全额退款成功 — 退款单 ' + refundNo + '，退款 ¥' + fmt(refAmt) + ' / 订单 ¥' + fmt(payAmt) + '，订单已退完（state=5）', 'ok');
+        $('rState').textContent = '已退款（全额）';
+      } else {
+        setMsg('部分退款成功 — 退款单 ' + refundNo + '，本次退款 ¥' + fmt(refAmt) + ' / 订单 ¥' + fmt(payAmt) + '，订单仍为「支付成功」，剩余金额可继续退', 'ok');
+        $('rState').textContent = '支付成功（部分退款）';
+      }
+    } else if (st === 1) {
+      const sql = "UPDATE t_refund_order SET state = 4 WHERE refund_order_id = '" + refundNo + "';";
+      let copied = '';
+      try { await navigator.clipboard.writeText(sql); copied = '【关闭 SQL 已复制到剪贴板】'; } catch (e) {}
+      setMsg('退款处理中（渠道超时未确认）— 退款单 ' + refundNo + '。该单会阻塞再次退款；' + copied + ' 确认支付宝未退款后到 Navicat 执行：' + sql, 'info');
+    } else if (st === 3) {
+      const errCode = res.data.errCode || '';
+      const errMsg = res.data.errMsg || '';
+      const isSysErr = /SYSTEM_ERROR/i.test(errCode) || errMsg.indexOf('系统异常') >= 0;
+      setMsg('退款失败 — 退款单 ' + refundNo + '，' + (errMsg || errCode || '渠道返回失败')
+        + (isSysErr ? '（支付宝侧系统异常，非本单数据问题，可直接重试）' : ''), 'err');
+    } else {
+      setMsg('退款单 ' + refundNo + '，状态：' + (stMap[st] || st) + '，本次 ¥' + fmt(refAmt), 'info');
+    }
+  } catch (e) {
+    setMsg('退款失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* 输入退款金额时，实时区分「全额退款 / 部分退款」 */
+function refundHint() {
+  const msgEl = $('refundMsg');
+  const payOrderId = ($('refundPayOrderId').value || '').trim();
+  const yuan = parseFloat($('refundAmount').value);
+  const orderAmt = (lastOrder && lastOrder.payOrderId === payOrderId) ? lastOrder.amount : null;
+  if (orderAmt == null || !(yuan > 0)) { msgEl.className = 'msg'; msgEl.textContent = ''; return; }
+  const cur = Math.round(yuan * 100);
+  msgEl.className = 'msg info';
+  msgEl.textContent = cur >= orderAmt
+    ? '本次为「全额退款」（订单金额 ¥' + (orderAmt / 100).toFixed(2) + '）'
+    : '本次为「部分退款」：退 ¥' + (cur / 100).toFixed(2) + ' / 订单 ¥' + (orderAmt / 100).toFixed(2);
+}
+$('refundAmount').addEventListener('input', refundHint);
+$('refundPayOrderId').addEventListener('input', refundHint);
+
+/* 查询退款状态：按退款单号查渠道真实退款结果（区别于「查询支付结果」） */
+$('refundQueryBtn').addEventListener('click', async () => {
+  const msgEl = $('refundMsg');
+  const setMsg = (t, c) => { msgEl.className = 'msg ' + (c || 'info'); msgEl.textContent = t || ''; };
+  const refundOrderId = ($('refundOrderIdInput').value || '').trim();
+  if (!refundOrderId) { setMsg('请填写退款单号（发起退款后会自动填充）', 'err'); return; }
+
+  const params = {
+    mchNo: CFG.mchNo,
+    appId: CFG.appId,
+    refundOrderId: refundOrderId,
+    signType: 'MD5',
+    version: '1.0',
+    reqTime: Date.now().toString()
+  };
+  params.sign = buildSign(params, CFG.appSecret);
+
+  const btn = $('refundQueryBtn');
+  btn.disabled = true;
+  setMsg('正在查询退款状态…', 'info');
+  try {
+    const res = await post('/api/refund/query', params);
+    if (res.code !== 0) throw new Error(res.msg || ('查询失败 code=' + res.code));
+    const d = res.data;
+    const stMap = { 0: '订单生成', 1: '退款中', 2: '退款成功', 3: '退款失败', 4: '退款关闭' };
+    const fmt = c => (typeof c === 'number' ? (c / 100).toFixed(2) : '?');
+    const txt = '退款单 ' + d.refundOrderId + '：' + (stMap[d.state] || ('未知(' + d.state + ')'))
+      + '，退款 ¥' + fmt(d.refundAmount) + ' / 订单 ¥' + fmt(d.payAmount)
+      + (d.state === 1 ? '（渠道尚未确认，稍后再查）' : '');
+    setMsg(txt, d.state === 2 ? 'ok' : (d.state === 3 ? 'err' : 'info'));
+  } catch (e) {
+    setMsg('查询退款状态失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- 异常场景模拟（测开用） ---------- */
+function baseParams(extra) {
+  const subject = ($('subject').value || '本地联调测试商品').trim();
+  const p = {
+    mchNo: CFG.mchNo,
+    appId: CFG.appId,
+    mchOrderNo: 'W' + Date.now(),
+    wayCode: $('wayCode').value,
+    amount: 1,
+    currency: 'CNY',
+    subject: subject,
+    body: subject,
+    clientIp: '127.0.0.1',
+    notifyUrl: CFG.notifyUrl,
+    signType: 'MD5',
+    version: '1.0',
+    reqTime: Date.now().toString()
+  };
+  Object.assign(p, extra || {});
+  return p;
+}
+
+/* 不因 HTTP 状态码抛错，尽量把网关原始响应展示出来 */
+async function callOrderRaw(p, secret) {
+  p.sign = buildSign(p, secret || CFG.appSecret);
+  const resp = await fetch(CFG.gateway + '/api/pay/unifiedOrder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+    body: JSON.stringify(p)
+  });
+  const text = await resp.text();
+  try { return JSON.parse(text); } catch (e) { return { code: 'HTTP_' + resp.status, msg: text.slice(0, 300) }; }
+}
+
+const SCENARIOS = {
+  mch_app_mismatch: {
+    expect: '参数appId与商户号不匹配',
+    run: () => callOrderRaw(baseParams({ mchNo: 'M0000000000' }))
+  },
+  app_not_exists: {
+    expect: '商户或商户应用不存在',
+    run: () => callOrderRaw(baseParams({ appId: 'APP000000000000000000000' }))
+  },
+  sign_error: {
+    expect: '验签失败',
+    run: () => callOrderRaw(baseParams(), 'WRONG_SECRET_FOR_TEST')
+  },
+  amount_exceed: {
+    expect: '本地拦截，不发送请求',
+    local: true,
+    run: async () => ({ msg: '本地校验拦截：' + (MAX_YUAN + 1) + ' 元超过单笔上限 ' + MAX_YUAN + ' 元' })
+  },
+  insufficient: {
+    expect: '下单成功；去付款时若沙箱买家余额不足会失败（余额充足则可能支付成功）',
+    run: () => callOrderRaw(baseParams({ amount: 99999900 })), // 999999 元，尽量超过沙箱买家余额
+    onOk: true
+  },
+  mch_disabled: {
+    expect: '商户信息不存在或商户状态不可用',
+    local: true,
+    run: async () => ({
+      sql: "UPDATE t_mch_info SET state = 0 WHERE mch_no = '" + CFG.mchNo + "';\n-- 测完恢复：UPDATE t_mch_info SET state = 1 WHERE mch_no = '" + CFG.mchNo + "';\n-- 重要：payment 有内存缓存，改库后需重启 payment 服务（或从运营后台 9216 修改商户状态触发缓存刷新）才生效"
+    })
+  },
+  app_disabled: {
+    expect: '商户应用不存在或应用状态不可用',
+    local: true,
+    run: async () => ({
+      sql: "UPDATE t_mch_app SET state = 0 WHERE app_id = '" + CFG.appId + "';\n-- 测完恢复：UPDATE t_mch_app SET state = 1 WHERE app_id = '" + CFG.appId + "';\n-- 重要：payment 有内存缓存，改库后需重启 payment 服务（或从运营后台 9216 修改应用状态触发缓存刷新）才生效"
+    })
+  }
+};
+
+$('scnGrid').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.scn');
+  if (!btn) return;
+  const scn = SCENARIOS[btn.dataset.scn];
+  if (!scn) return;
+
+  const expEl = $('scnExpect'), rawEl = $('scnRaw'), msgEl = $('scnMsg');
+  const all = $('scnGrid').querySelectorAll('.scn');
+  all.forEach(b => b.disabled = true);
+
+  expEl.classList.add('show');
+  expEl.innerHTML = '预期结果：<b>' + scn.expect + '</b>';
+  rawEl.classList.remove('show');
+  rawEl.textContent = '';
+  msgEl.className = 'msg info';
+  msgEl.textContent = '执行中…';
+
+  try {
+    const res = await scn.run();
+
+    if (res.sql) {
+      msgEl.className = 'msg info';
+      msgEl.textContent = '已生成 SQL，请在 Navicat（127.0.0.1:3306 / jeepay）执行；注意需重启 payment 服务才生效';
+      rawEl.classList.add('show');
+      rawEl.textContent = res.sql;
+      return;
+    }
+
+    if (scn.local) {
+      msgEl.className = 'msg err';
+      msgEl.textContent = res.msg;
+      return;
+    }
+
+    rawEl.classList.add('show');
+    rawEl.textContent = JSON.stringify(res, null, 2);
+
+    if (res.code === 0) {
+      msgEl.className = 'msg ok';
+      if (scn.onOk && res.data) {
+        lastOrder = res.data;
+        res.data.amount = 99999900;
+        $('rPayOrderId').textContent = res.data.payOrderId;
+        $('rMchOrderNo').textContent = res.data.mchOrderNo;
+        $('rAmount').textContent = '999999.00 元';
+        $('rState').textContent = '待支付';
+        $('refundPayOrderId').value = res.data.payOrderId;
+        const dt = res.data.payDataType || '';
+        const isQr = dt === 'codeUrl' || dt === 'codeImgUrl' || $('wayCode').value === 'ALI_QR' || $('wayCode').value === 'WX_NATIVE';
+        if (isQr) {
+          $('rPayLink').style.display = 'none';
+          $('qrImg').src = dt === 'codeImgUrl'
+            ? res.data.payData
+            : 'https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=' + encodeURIComponent(res.data.payData);
+          $('qrBox').style.display = 'block';
+          msgEl.textContent = '下单成功：扫码付款验证余额不足；若支付成功说明沙箱买家余额充足，需到支付宝沙箱控制台调低买家余额再试';
+        } else {
+          $('rPayLink').textContent = '前往支付宝收银台付款（自动登录）→';
+          $('rPayLink').href = res.data.payData;
+          $('rPayLink').style.display = 'block';
+          $('qrBox').style.display = 'none';
+          msgEl.textContent = '下单成功：点上方支付链接付款；若支付成功说明沙箱买家余额充足（余额不足才有报错），需到沙箱控制台调低买家余额';
+        }
+        $('result').classList.add('show');
+      } else {
+        msgEl.textContent = '下单成功（未预期，请检查场景参数）';
+      }
+    } else {
+      msgEl.className = 'msg err';
+      msgEl.textContent = '网关返回 code=' + res.code + '：' + (res.msg || '') + '　｜　预期：' + scn.expect;
+    }
+  } catch (err) {
+    msgEl.className = 'msg err';
+    msgEl.textContent = '请求异常：' + err.message;
+  } finally {
+    all.forEach(b => b.disabled = false);
+  }
+});
+</script>
+</body>
+</html>
