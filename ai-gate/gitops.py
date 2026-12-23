@@ -81,6 +81,19 @@ def diff_between(repo_path, before, after):
     }
 
 
+def revert_patch(repo_path, base, target):
+    """生成把 target 回退到 base 的补丁，也就是撤销本次变更。"""
+    return _git(["diff", "--binary", target, base], cwd=repo_path)
+
+
+def commit_list(repo_path, base, target):
+    """返回 base..target 之间的提交，形如 ['abc1234 提交说明', ...]。"""
+    if not base or base == EMPTY_TREE:
+        return []
+    text = _git(["log", "--pretty=format:%h %s", f"{base}..{target}"], cwd=repo_path).strip()
+    return [line for line in text.splitlines() if line.strip()]
+
+
 TEXT_SUFFIX = {".py", ".js", ".ts", ".tsx", ".java", ".go", ".kt", ".php", ".rb", ".cs"}
 
 

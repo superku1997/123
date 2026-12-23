@@ -57,6 +57,16 @@ def main():
         print("阻断原因：" + "；".join(decision["blocked_reasons"]))
     print(f"报告地址：{args.host}/reports/{task_id}")
 
+    if not decision.get("allowed"):
+        report = requests.get(f"{args.host}/reports/{task_id}.json", timeout=15).json()
+        revert = report.get("revert") or {}
+        if revert:
+            print("\n----- 回滚方案 -----")
+            print(f"补丁文件：{revert['patch_file']}")
+            print("一键回滚：")
+            for line in revert["revert_cmd"].splitlines():
+                print(f"  {line}")
+
 
 if __name__ == "__main__":
     main()

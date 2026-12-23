@@ -9,7 +9,7 @@ RISK_LABEL = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 VERDICT_LABEL = {"pass": "通过", "fail": "不通过", "skip": "跳过"}
 
 
-def build_markdown(task, diff_info, risk, case_results, decision):
+def build_markdown(task, diff_info, risk, case_results, decision, revert=None):
     lines = [
         f"# 代码变更审查报告 {task['id']}",
         "",
@@ -67,6 +67,29 @@ def build_markdown(task, diff_info, risk, case_results, decision):
         ] + [f"- {item}" for item in decision["blocked_reasons"]] + [
             "- 修复后重新触发 /api/review 复检",
         ]
+
+    if revert:
+        lines += [
+            "",
+            "## 六、回滚方案",
+            "",
+            f"- 回滚补丁：`{revert['patch_file']}`（已生成，内容是本次变更的反向补丁）",
+            "",
+            "方式一：按提交回滚（保留历史，推荐）",
+            "",
+            "```bash",
+            revert["revert_cmd"],
+            "```",
+            "",
+            "方式二：打补丁回滚（不改写历史）",
+            "",
+            "```bash",
+            revert["apply_cmd"],
+            "```",
+        ]
+        if revert.get("commits"):
+            lines += ["", "涉及提交：", ""] + [f"- {item}" for item in revert["commits"]]
+
     lines.append("")
     return "\n".join(lines)
 
@@ -101,8 +124,8 @@ def diff_brief(task):
     return f"{base} → {target}"
 
 
-def save_report(task, diff_info, risk, case_results, decision):
-    markdown_text = build_markdown(task, diff_info, risk, case_results, decision)
+def save_report(task, diff_info, risk, case_results, decision, revert=None):
+    markdown_text = build_markdown(task, diff_info, risk, case_results, decision, revert)
     (CONFIG.report_dir / f"{task['id']}.md").write_text(markdown_text, encoding="utf-8")
     (CONFIG.report_dir / f"{task['id']}.html").write_text(
         build_html(markdown_text, task, risk, decision), encoding="utf-8"
@@ -120,6 +143,7 @@ def save_report(task, diff_info, risk, case_results, decision):
         "risk": risk,
         "cases": case_results,
         "decision": decision,
+        "revert": revert,
     }
     (CONFIG.report_dir / f"{task['id']}.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"

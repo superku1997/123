@@ -14,7 +14,7 @@ from flask import Flask, Response, jsonify, request, send_file
 
 from cases import load_cases
 from config import CONFIG
-from gitops import diff_between, sync_repo
+from gitops import EMPTY_TREE, commit_list, diff_between, revert_patch, sync_repo
 from report import save_report
 from reviewer import assess_risk, decide, generate_cases, validate_cases, verify_risk
 from tasks import TASKS, all_tasks, get, new_task, update
@@ -28,6 +28,33 @@ def _start_task(repo_url, before, after, source):
     task = new_task(repo_url, before or "", after or "", source)
     threading.Thread(target=_run, args=(task["id"],), daemon=True).start()
     return jsonify({"code": 0, "msg": "任务已受理", "data": {"task_id": task["id"]}}), 202
+
+
+def _build_revert(task_id, repo_path, diff_info, decision):
+    """被阻断时生成反向补丁与一键回滚命令；放行或没有基线时返回 None。"""
+    if decision.get("allowed") or diff_info["base"] == EMPTY_TREE:
+        return None
+    patch = revert_patch(repo_path, diff_info["base"], diff_info["target"])
+    if not patch.strip():
+        return None
+
+    patch_path = CONFIG.report_dir / f"{task_id}.revert.patch"
+    patch_path.write_text(patch, encoding="utf-8")
+    commits = commit_list(repo_path, diff_info["base"], diff_info["target"])
+
+    if len(commits) <= 1:
+        revert_cmd = f"git revert --no-edit {diff_info['target']}"
+    else:
+        revert_cmd = (
+            f"git revert --no-commit {diff_info['base']}..{diff_info['target']}\n"
+            f'git commit -m "revert: 回滚 AI 审查阻断的变更"'
+        )
+    return {
+        "patch_file": str(patch_path),
+        "revert_cmd": revert_cmd,
+        "apply_cmd": f'git apply "{patch_path}"',
+        "commits": commits,
+    }
 
 
 def _run(task_id):
@@ -53,8 +80,11 @@ def _run(task_id):
         case_results = validate_cases(diff_info, cases)
         decision = decide(risk, case_results)
 
+        update(task_id, stage="生成回滚方案")
+        revert = _build_revert(task_id, repo_path, diff_info, decision)
+
         update(task_id, stage="输出报告")
-        save_report(task, diff_info, risk, case_results, decision)
+        save_report(task, diff_info, risk, case_results, decision, revert)
 
         update(
             task_id,
@@ -62,6 +92,7 @@ def _run(task_id):
             stage="完成",
             risk=risk,
             decision=decision,
+            revert=revert,
             case_count=len(case_results),
             finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
@@ -180,6 +211,14 @@ def report_json(task_id):
     if not path.exists():
         return jsonify({"code": 404, "msg": "报告不存在"}), 404
     return Response(path.read_text(encoding="utf-8"), mimetype="application/json; charset=utf-8")
+
+
+@app.get("/reports/<task_id>.revert.patch")
+def report_patch(task_id):
+    path = CONFIG.report_dir / f"{task_id}.revert.patch"
+    if not path.exists():
+        return jsonify({"code": 404, "msg": "回滚补丁不存在"}), 404
+    return send_file(path, mimetype="text/plain; charset=utf-8")
 
 
 if __name__ == "__main__":
