@@ -3,7 +3,10 @@
 LLM_MOCK=1 时返回固定的结构化结果，用于无密钥环境下先跑通链路。
 """
 import json
+import os
 import re
+import shutil
+import subprocess
 
 import requests
 
@@ -17,6 +20,8 @@ class LLMError(RuntimeError):
 def chat(messages, temperature=0.1, max_tokens=3000):
     if CONFIG.llm_mock:
         return _mock(messages)
+    if CONFIG.llm_provider == "cli":
+        return _chat_cli(messages)
     if not CONFIG.llm_api_key:
         raise LLMError("未配置 LLM_API_KEY，请在 .env 中填写后重启服务")
 
@@ -41,6 +46,55 @@ def chat(messages, temperature=0.1, max_tokens=3000):
         raise LLMError(f"大模型接口返回 {resp.status_code}：{resp.text[:300]}")
     content = resp.json()["choices"][0]["message"]["content"]
     return _parse_json(content)
+
+
+def _chat_cli(messages):
+    """通过本机 Claude Code 命令行（claude -p）完成一次推理。
+
+    走 CLI 时 temperature / max_tokens 由 Claude Code 自己控制，这里不传。
+    """
+    system = "\n".join(m["content"] for m in messages if m.get("role") == "system").strip()
+    user = "\n\n".join(m["content"] for m in messages if m.get("role") == "user").strip()
+    prompt = f"{system}\n\n{user}".strip() if system else user
+
+    exe = CONFIG.claude_cmd or shutil.which("claude") or "claude"
+    lower = exe.lower()
+    if os.name == "nt" and lower.endswith((".cmd", ".bat")):
+        cmd = ["cmd", "/c", exe, "-p", "--output-format", "json"]
+    elif lower.endswith(".ps1"):
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", exe, "-p", "--output-format", "json"]
+    else:
+        cmd = [exe, "-p", "--output-format", "json"]
+
+    proc = subprocess.run(
+        cmd,
+        input=prompt,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=CONFIG.claude_timeout,
+    )
+    if proc.returncode != 0:
+        raise LLMError(f"Claude Code 调用失败（退出码 {proc.returncode}）：{(proc.stderr or proc.stdout)[:300]}")
+
+    payload = _last_json(proc.stdout)
+    if payload is None:
+        raise LLMError(f"Claude Code 返回无法解析：{proc.stdout[:300]}")
+    if payload.get("is_error"):
+        raise LLMError(f"Claude Code 返回错误：{str(payload.get('result'))[:300]}")
+    return _parse_json(payload.get("result", ""))
+
+
+def _last_json(text):
+    """从输出里取最后一个 JSON 对象（stdout 可能混有提示行）。"""
+    for line in reversed([item.strip() for item in (text or "").splitlines() if item.strip()]):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                continue
+    return None
 
 
 def _parse_json(text):

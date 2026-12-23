@@ -31,6 +31,11 @@ class Config:
     llm_timeout = int(os.getenv("LLM_TIMEOUT", "120"))
     llm_mock = os.getenv("LLM_MOCK", "0") == "1"
 
+    # 引擎：api = 走 HTTP 接口；cli = 调用本机 Claude Code 命令行
+    llm_provider = os.getenv("LLM_PROVIDER", "api").strip().lower()
+    claude_cmd = os.getenv("CLAUDE_CMD", "")
+    claude_timeout = int(os.getenv("CLAUDE_TIMEOUT", "300"))
+
     # Webhook 签名密钥，留空则不校验（本地模拟触发时用）
     webhook_secret = os.getenv("GITHUB_WEBHOOK_SECRET", "")
 
