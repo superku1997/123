@@ -183,7 +183,9 @@ def manual_review():
 @app.get("/api/tasks")
 def list_tasks():
     # 默认只回最近 20 条摘要，历史长了接口也不会变重；需要更多用 ?limit=
+    # 夹到 1~200：limit=0 会让切片变空、负数会变成“从末尾取”，都不是调用方想要的
     limit = request.args.get("limit", type=int) or 20
+    limit = max(1, min(limit, 200))
     rows = all_tasks()
     return jsonify({"code": 0, "total": len(rows), "data": rows[:limit]})
 

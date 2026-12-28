@@ -116,6 +116,15 @@ def _parse_json(text):
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
+        # 模型偶尔会在一个完整 JSON 后面继续输出（第二份 JSON、解释文字等），
+        # 表现为 Extra data。此时第一个对象是合法的，取它、忽略尾部内容。
+        start = text.find("{")
+        if start != -1:
+            try:
+                data, _ = json.JSONDecoder().raw_decode(text[start:])
+                return data
+            except json.JSONDecodeError:
+                pass
         raise LLMError(f"大模型返回不是合法 JSON：{text[:300]}") from exc
 
 
