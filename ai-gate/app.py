@@ -152,11 +152,13 @@ def health():
 @app.post("/webhook/github")
 def github_webhook():
     raw = request.get_data()
-    if CONFIG.webhook_secret:
-        signature = request.headers.get("X-Hub-Signature-256", "")
-        expected = "sha256=" + hmac.new(CONFIG.webhook_secret.encode(), raw, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(signature, expected):
-            return jsonify({"code": 401, "msg": "签名校验失败"}), 401
+    # [安全] 未配置密钥时直接拒绝，而不是跳过验签（历史实现是 if secret: ... 无密钥即放行）
+    if not CONFIG.webhook_secret:
+        return jsonify({"code": 503, "msg": "服务未配置 GITHUB_WEBHOOK_SECRET，已拒绝处理"}), 503
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    expected = "sha256=" + hmac.new(CONFIG.webhook_secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        return jsonify({"code": 401, "msg": "签名校验失败"}), 401
 
     event = request.headers.get("X-GitHub-Event", "")
     if event == "ping":
@@ -174,7 +176,10 @@ def github_webhook():
 
 @app.post("/api/review")
 def manual_review():
-    if CONFIG.api_token and request.headers.get("X-API-Token", "") != CONFIG.api_token:
+    # [安全] 未配置 API_TOKEN 时直接拒绝，避免任何人都能触发仓库审查（消耗 LLM 额度、拉取任意仓库）
+    if not CONFIG.api_token:
+        return jsonify({"code": 503, "msg": "服务未配置 API_TOKEN，已拒绝处理"}), 503
+    if request.headers.get("X-API-Token", "") != CONFIG.api_token:
         return jsonify({"code": 401, "msg": "缺少或错误的 X-API-Token"}), 401
     body = request.get_json(silent=True) or {}
     return _start_task(body.get("repo_url"), body.get("before"), body.get("after"), source="manual")
