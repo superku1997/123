@@ -25,9 +25,8 @@ Thumbs.db
 # 浏览器缓存与用户数据
 scripts/.chrome-profile/
 
-# 日志、截图和运行产物
+# 截图和运行产物
 scripts/logs/
-*.log
 *.png
 
 # 支付流水、账单、对账数据
@@ -39,5 +38,4 @@ scripts/对账单/
 
 # 压缩包
 *.zip
-scripts/收银台助手.py
 scripts/收银台助手.py
