@@ -17,7 +17,7 @@ from config import CONFIG
 from gitops import EMPTY_TREE, commit_list, diff_between, revert_patch, sync_repo
 from report import save_report
 from reviewer import assess_risk, decide, generate_cases, validate_cases, verify_risk
-from tasks import TASKS, all_tasks, get, new_task, update
+from tasks import TASKS, all_tasks, find, get, new_task, update
 
 app = Flask(__name__)
 
@@ -182,14 +182,17 @@ def manual_review():
 
 @app.get("/api/tasks")
 def list_tasks():
-    return jsonify({"code": 0, "data": all_tasks()})
+    # 默认只回最近 20 条摘要，历史长了接口也不会变重；需要更多用 ?limit=
+    limit = request.args.get("limit", type=int) or 20
+    rows = all_tasks()
+    return jsonify({"code": 0, "total": len(rows), "data": rows[:limit]})
 
 
 @app.get("/api/tasks/<task_id>")
 def task_detail(task_id):
-    task = TASKS.get(task_id)
+    task = find(task_id)
     if not task:
-        return jsonify({"code": 404, "msg": "任务不存在"}), 404
+        return jsonify({"code": 404, "msg": f"任务不存在：{task_id}"}), 404
     return jsonify({"code": 0, "data": task})
 
 

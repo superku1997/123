@@ -29,6 +29,9 @@ class Config:
     llm_base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com/v1")
     llm_model = os.getenv("LLM_MODEL", "deepseek-chat")
     llm_timeout = int(os.getenv("LLM_TIMEOUT", "120"))
+    # 推理型模型（如 deepseek-flash）会先输出思考过程，再给正文；
+    # 上限太小会出现「内容为空」——思考把额度用完了。默认给足。
+    llm_max_tokens = int(os.getenv("LLM_MAX_TOKENS", "8000"))
     llm_mock = os.getenv("LLM_MOCK", "0") == "1"
 
     # 引擎：api = 走 HTTP 接口；cli = 调用本机 Claude Code 命令行

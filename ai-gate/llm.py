@@ -17,7 +17,7 @@ class LLMError(RuntimeError):
     pass
 
 
-def chat(messages, temperature=0.1, max_tokens=3000):
+def chat(messages, temperature=0.1, max_tokens=None):
     if CONFIG.llm_mock:
         return _mock(messages)
     if CONFIG.llm_provider == "cli":
@@ -30,7 +30,7 @@ def chat(messages, temperature=0.1, max_tokens=3000):
         "model": CONFIG.llm_model,
         "messages": messages,
         "temperature": temperature,
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens or CONFIG.llm_max_tokens,
         "response_format": {"type": "json_object"},
     }
     resp = requests.post(
@@ -44,7 +44,17 @@ def chat(messages, temperature=0.1, max_tokens=3000):
     )
     if resp.status_code != 200:
         raise LLMError(f"大模型接口返回 {resp.status_code}：{resp.text[:300]}")
-    content = resp.json()["choices"][0]["message"]["content"]
+    choice = resp.json()["choices"][0]
+    message = choice.get("message") or {}
+    content = message.get("content") or ""
+    if not content.strip():
+        finish = choice.get("finish_reason") or "unknown"
+        reasoning = len(message.get("reasoning_content") or "")
+        raise LLMError(
+            f"大模型返回空内容（finish_reason={finish}，推理片段 {reasoning} 字，"
+            f"max_tokens={CONFIG.llm_max_tokens}）。推理型模型常见于思考过程吃满额度："
+            f"调大 LLM_MAX_TOKENS 或改用非推理模型"
+        )
     return _parse_json(content)
 
 
