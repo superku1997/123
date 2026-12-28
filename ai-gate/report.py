@@ -1,9 +1,9 @@
 """报告输出：Markdown / JSON / HTML 三种形态，落地到 reports 目录。"""
 import html
 import json
-from datetime import datetime
+import re
 
-from config import CONFIG
+from config import CONFIG, now_str
 
 RISK_LABEL = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 VERDICT_LABEL = {"pass": "通过", "fail": "不通过", "skip": "跳过"}
@@ -16,7 +16,7 @@ def build_markdown(task, diff_info, risk, case_results, decision, revert=None):
         f"- 仓库：{task['repo_url']}",
         f"- 对比范围：`{diff_info['base'][:8]}` → `{diff_info['target'][:8]}`",
         f"- 变更统计：{diff_info['stat'] or '无'}",
-        f"- 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        f"- 生成时间：{now_str()}",
         "",
         "## 一、结论",
         "",
@@ -94,27 +94,169 @@ def build_markdown(task, diff_info, risk, case_results, decision, revert=None):
     return "\n".join(lines)
 
 
+def _inline(text):
+    """处理行内语法：先转义，再还原粗体与行内代码。"""
+    text = html.escape(text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    return text
+
+
+def _cells(line):
+    return [item.strip() for item in line.strip().strip("|").split("|")]
+
+
+def _table(header, rows):
+    head = "".join(f"<th>{_inline(item)}</th>" for item in header)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{_inline(item)}</td>" for item in row) + "</tr>"
+        for row in rows
+    )
+    return (
+        '<div class="tablewrap"><table>'
+        f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody>"
+        "</table></div>"
+    )
+
+
+def _md_to_html(markdown_text):
+    """把报告用到的 Markdown 子集转成 HTML（标题/列表/表格/代码块/引用/段落）。
+
+    不引第三方库：报告里的语法是我们自己生成的，覆盖这几种就够。
+    """
+    lines = markdown_text.splitlines()
+    out = []
+    i, total = 0, len(lines)
+    while i < total:
+        stripped = lines[i].strip()
+        if not stripped:
+            i += 1
+            continue
+
+        # 代码块
+        if stripped.startswith("```"):
+            i += 1
+            buf = []
+            while i < total and not lines[i].strip().startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            i += 1
+            out.append(f'<pre class="code"><code>{html.escape(chr(10).join(buf))}</code></pre>')
+            continue
+
+        # 表格：当前行以 | 开头，且下一行是分隔行
+        if stripped.startswith("|") and i + 1 < total and re.match(r"^\|[\s:|-]+\|$", lines[i + 1].strip()):
+            header = _cells(lines[i])
+            i += 2
+            rows = []
+            while i < total and lines[i].strip().startswith("|"):
+                rows.append(_cells(lines[i]))
+                i += 1
+            out.append(_table(header, rows))
+            continue
+
+        # 标题
+        heading = re.match(r"^(#{1,4})\s+(.*)$", stripped)
+        if heading:
+            level = len(heading.group(1))
+            out.append(f"<h{level}>{_inline(heading.group(2))}</h{level}>")
+            i += 1
+            continue
+
+        # 引用
+        if stripped.startswith(">"):
+            out.append(f"<blockquote>{_inline(stripped[1:].strip())}</blockquote>")
+            i += 1
+            continue
+
+        # 列表（无序 / 有序）
+        if re.match(r"^[-*]\s+", stripped) or re.match(r"^\d+\.\s+", stripped):
+            ordered = bool(re.match(r"^\d+\.\s+", stripped))
+            items = []
+            while i < total:
+                match = re.match(r"^(?:[-*]|\d+\.)\s+(.*)$", lines[i].strip())
+                if not match:
+                    break
+                items.append(f"<li>{_inline(match.group(1))}</li>")
+                i += 1
+            tag = "ol" if ordered else "ul"
+            out.append(f"<{tag}>{''.join(items)}</{tag}>")
+            continue
+
+        # 段落：连续非空、非语法行合并
+        buf = []
+        while i < total:
+            current = lines[i].strip()
+            if not current or re.match(r"^(#{1,4}\s|[-*]\s|\d+\.\s|>|\||```)", current):
+                break
+            buf.append(current)
+            i += 1
+        if buf:
+            out.append(f"<p>{_inline(' '.join(buf))}</p>")
+        else:
+            i += 1
+
+    return "\n".join(out)
+
+
 def build_html(markdown_text, task, risk, decision):
-    """简洁的 HTML 报告，方便直接给前端/面试演示看。"""
+    """把 Markdown 报告渲染成排版宽松的 HTML，便于直接阅读与演示。"""
     css = """
-    body{margin:0;background:#0f1115;color:#e6e8ee;font:14px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
-    .wrap{max-width:920px;margin:0 auto;padding:36px 28px 64px}
-    h1{font-size:22px;margin:0 0 18px}
-    .badge{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600}
+    :root{--bg:#0f1115;--panel:#161a21;--line:#252b35;--text:#e6e8ee;--muted:#96a0b1;--accent:#5b8cff}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);
+         font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+         -webkit-font-smoothing:antialiased}
+    .wrap{max-width:1060px;margin:0 auto;padding:44px 32px 96px}
+    header{padding-bottom:22px;border-bottom:1px solid var(--line)}
+    h1{margin:0 0 16px;font-size:24px;font-weight:650;letter-spacing:.2px}
+    h1 .id{color:var(--muted);font-size:14px;font-weight:400;margin-left:10px}
+    h2{margin:46px 0 18px;font-size:18px;font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--line)}
+    h3{margin:26px 0 10px;font-size:15px;font-weight:600;color:#cfd8e3}
+    p{margin:14px 0}
+    ul,ol{margin:14px 0;padding-left:22px}
+    li{margin:7px 0}
+    .chips{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .badge{display:inline-block;padding:5px 14px;border-radius:999px;font-size:13px;font-weight:600}
     .block{background:#f2555a1f;color:#ff8b8f;border:1px solid #f2555a55}
     .allow{background:#2ecc7122;color:#5ee39a;border:1px solid #2ecc7155}
-    .meta{color:#9aa3b2;font-size:13px;margin:10px 0 22px}
-    pre{background:#181c23;border:1px solid #262c36;border-radius:10px;padding:20px;white-space:pre-wrap;word-break:break-word}
-    code{background:#181c23;padding:2px 6px;border-radius:4px}
+    .chip{padding:5px 12px;border-radius:999px;font-size:13px;background:#1b2130;color:#a9b6c9;border:1px solid var(--line)}
+    .meta{color:var(--muted);font-size:13px;margin-top:14px;line-height:1.9}
+    .tablewrap{margin:18px 0;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+    table{width:100%;border-collapse:collapse;font-size:14px;background:var(--panel)}
+    th{text-align:left;font-weight:600;color:#c7d0dd;background:#1b2029;padding:13px 16px;
+       border-bottom:1px solid var(--line);white-space:nowrap}
+    td{padding:13px 16px;border-bottom:1px solid #1e242e;vertical-align:top}
+    tbody tr:last-child td{border-bottom:none}
+    tbody tr:nth-child(even){background:#141821}
+    td:last-child{color:#b6c0cf;font-size:13.5px;min-width:300px;line-height:1.7}
+    blockquote{margin:16px 0;padding:12px 18px;border-left:3px solid var(--accent);
+               background:#141a25;color:#c3cddb;border-radius:0 8px 8px 0}
+    code{background:#1b2029;border:1px solid var(--line);padding:1px 6px;border-radius:5px;
+         font:13px/1.6 Consolas,"Courier New",monospace;color:#d7e0ee}
+    pre.code{background:#12161d;border:1px solid var(--line);border-radius:10px;
+             padding:16px 18px;overflow-x:auto}
+    pre.code code{background:none;border:none;padding:0;white-space:pre}
     """
     badge_class = "allow" if decision["allowed"] else "block"
+    risk_level = RISK_LABEL.get(risk.get("risk_level"), risk.get("risk_level") or "-")
+    body = _md_to_html(re.sub(r"^#\s+.*\n", "", markdown_text, count=1))
     return f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>审查报告 {task['id']}</title><style>{css}</style></head>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>审查报告 {task['id']}</title><style>{css}</style></head>
 <body><div class="wrap">
-<h1>代码变更审查报告 <span style="color:#8b93a7;font-size:15px">{task['id']}</span></h1>
-<div><span class="badge {badge_class}">{html.escape(decision['action'])}</span></div>
-<div class="meta">{html.escape(task['repo_url'])} · {html.escape(diff_brief(task))} · 生成于 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</div>
-<pre>{html.escape(markdown_text)}</pre>
+<header>
+<h1>代码变更审查报告<span class="id">{task['id']}</span></h1>
+<div class="chips">
+<span class="badge {badge_class}">{html.escape(decision['action'])}</span>
+<span class="chip">{html.escape(str(risk_level))} · {risk.get('score', '-')} 分</span>
+<span class="chip">用例通过率 {decision['pass_rate']:.0%}</span>
+<span class="chip">{decision['passed']} 通过 / {decision['failed']} 不通过 / {decision['skipped']} 跳过</span>
+</div>
+<div class="meta">{html.escape(task['repo_url'])} · {html.escape(diff_brief(task))} · 生成于 {now_str()}</div>
+</header>
+{body}
 </div></body></html>"""
 
 

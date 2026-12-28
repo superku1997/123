@@ -9,7 +9,7 @@ import threading
 import uuid
 from datetime import datetime
 
-from config import CONFIG
+from config import CONFIG, CST, now_str
 
 _LOCK = threading.Lock()
 TASKS = {}
@@ -42,7 +42,7 @@ def _load():
         if item.get("state") in ("pending", "running"):
             item["state"] = "failed"
             item["stage"] = "中断"
-            item["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            item["finished_at"] = now_str()
             item["error"] = "服务重启，任务在执行中被中断（不会自动恢复，请重新触发）"
             interrupted = True
         TASKS[item["id"]] = item
@@ -67,7 +67,7 @@ def _save():
 
 
 def new_task(repo_url, before, after, source):
-    task_id = "R" + datetime.now().strftime("%m%d%H%M%S") + uuid.uuid4().hex[:4].upper()
+    task_id = "R" + datetime.now(CST).strftime("%m%d%H%M%S") + uuid.uuid4().hex[:4].upper()
     task = {
         "id": task_id,
         "repo_url": repo_url,
@@ -76,7 +76,7 @@ def new_task(repo_url, before, after, source):
         "source": source,
         "state": "pending",
         "stage": "排队",
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "created_at": now_str(),
         "finished_at": None,
         "risk": None,
         "decision": None,

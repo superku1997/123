@@ -5,11 +5,13 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     GATE_HOST=0.0.0.0 \
     GATE_PORT=9400 \
+    TZ=Asia/Shanghai \
     GIT_DEPLOY_KEY=/run/secrets/git_deploy_key
 
-# git / ssh 客户端 + 预置 github.com 主机指纹（避免首次 clone 卡在 yes/no 交互）
+# git / ssh 客户端 + tzdata（容器默认 UTC，装时区数据让日志时间也是本地时间）
+# 预置 github.com 主机指纹，避免首次 clone 卡在 yes/no 交互
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git openssh-client ca-certificates \
+ && apt-get install -y --no-install-recommends git openssh-client ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /root/.ssh \
  && ssh-keyscan -t ed25519,rsa github.com >> /root/.ssh/known_hosts 2>/dev/null \

@@ -1,8 +1,18 @@
 """全局配置：优先读环境变量，其次读同目录 .env。"""
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# 容器默认跑 UTC，报告和任务时间会比本地少 8 小时。
+# 统一在这里按东八区生成，避免依赖宿主机/容器的系统时区配置。
+CST = timezone(timedelta(hours=8))
+
+
+def now_str():
+    """东八区当前时间，格式 yyyy-MM-dd HH:mm:ss。"""
+    return datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _load_env_file():
@@ -61,7 +71,7 @@ class Config:
     }
     min_pass_rate = float(os.getenv("MIN_PASS_RATE", "0.8"))
     max_diff_chars = int(os.getenv("MAX_DIFF_CHARS", "60000"))
-    max_ai_cases = int(os.getenv("MAX_AI_CASES", "5"))
+    max_ai_cases = int(os.getenv("MAX_AI_CASES", "10"))
 
     workspace_dir = Path(os.getenv("GATE_WORKSPACE", BASE_DIR / "workspaces"))
     cases_dir = Path(os.getenv("CASES_DIR", BASE_DIR / "cases"))

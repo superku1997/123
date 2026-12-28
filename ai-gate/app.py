@@ -13,7 +13,7 @@ from datetime import datetime
 from flask import Flask, Response, jsonify, request, send_file
 
 from cases import load_cases
-from config import CONFIG
+from config import CONFIG, now_str
 from gitops import EMPTY_TREE, commit_list, diff_between, revert_patch, sync_repo
 from report import save_report
 from reviewer import assess_risk, decide, generate_cases, validate_cases, verify_risk
@@ -66,7 +66,7 @@ def _run(task_id):
         update(task_id, stage="分析变更")
         diff_info = diff_between(repo_path, task["before"], task["after"])
         if not diff_info["diff"].strip():
-            update(task_id, state="success", stage="完成", decision={"action": "无变更", "allowed": True}, finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            update(task_id, state="success", stage="完成", decision={"action": "无变更", "allowed": True}, finished_at=now_str())
             return
 
         update(task_id, stage="加载用例")
@@ -96,7 +96,7 @@ def _run(task_id):
             decision=decision,
             revert=revert,
             case_count=len(case_results),
-            finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            finished_at=now_str(),
         )
     except Exception as exc:  # noqa: BLE001 任务线程需兜住所有异常并回传
         update(
@@ -104,7 +104,7 @@ def _run(task_id):
             state="failed",
             stage="异常",
             error=f"{exc}\n{traceback.format_exc(limit=3)}",
-            finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            finished_at=now_str(),
         )
 
 
