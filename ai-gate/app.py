@@ -88,7 +88,9 @@ def _run(task_id):
 
         update(
             task_id,
-            state="success",
+            # 流程跑完只代表“技术上没出错”，是否放行看 decision.allowed；
+            # 被拦住时标记 blocked，避免 CI 只读 state 就误判为通过
+            state="blocked" if not decision.get("allowed") else "success",
             stage="完成",
             risk=risk,
             decision=decision,
@@ -172,6 +174,8 @@ def github_webhook():
 
 @app.post("/api/review")
 def manual_review():
+    if CONFIG.api_token and request.headers.get("X-API-Token", "") != CONFIG.api_token:
+        return jsonify({"code": 401, "msg": "缺少或错误的 X-API-Token"}), 401
     body = request.get_json(silent=True) or {}
     return _start_task(body.get("repo_url"), body.get("before"), body.get("after"), source="manual")
 

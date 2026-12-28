@@ -27,8 +27,28 @@ def _git(args, cwd=None):
     return proc.stdout
 
 
+def ssh_url(repo_url):
+    """把 https://github.com/owner/repo(.git) 改写成 git@github.com:owner/repo.git。
+
+    私有仓库用 Deploy Key 时，GitHub 的 push 报文里给的仍是 https 地址，
+    直接 clone 会要求账号密码；按 GIT_SSH_HOSTS 配置改写成 SSH，走挂载进容器的私钥。
+    """
+    if not CONFIG.git_ssh_hosts:
+        return repo_url
+    match = re.match(r"^https?://([^/:]+)(?::\d+)?/(.+?)/?$", repo_url)
+    if not match:
+        return repo_url
+    host, path = match.group(1).lower(), match.group(2)
+    if host not in CONFIG.git_ssh_hosts:
+        return repo_url
+    if not path.endswith(".git"):
+        path += ".git"
+    return "git@%s:%s" % (host, path)
+
+
 def sync_repo(repo_url, ref=None):
     """本地路径直接使用；远程地址则克隆到 workspaces 下并更新。"""
+    repo_url = ssh_url(repo_url)
     local = Path(repo_url)
     if local.exists():
         # 本地路径（含仓库内子目录）直接使用，不做 checkout，避免改动使用者当前工作区

@@ -218,7 +218,7 @@
 必需列：用例ID、用例名称、接口、请求参数
 可选列：期望code、期望字段、签名、启用、备注
 
-接口：query（查单） / unifiedOrder（下单） / refund（退款） / refundQuery（退款查询） / page（页面校验）
+接口：query（查单） / unifiedOrder（下单） / refund（退款） / refundQuery（退款查询） / notify（支付异步回调） / refundNotify（退款异步回调） / page（页面校验）
 请求参数：JSON 对象，写业务参数，公共参数也放这里
   {"mchNo":"M1796954881","appId":"...","payOrderId":"...","version":"1.0","signType":"MD5","reqTime":"${reqTime}"}
   ${reqTime} 执行时自动填当前毫秒时间戳；${payOrderId}、${mchOrderNo}、${refundOrderId}、${mchRefundNo} 取下方「执行配置」
@@ -228,6 +228,7 @@
   平台用本机 Edge 无头渲染，可断言的字段：title（网页标题）、text（可见文字）、
   controls（输入框/下拉/按钮的属性摘要）、html（渲染后的整段源码，含内联脚本里的提示文案）
 签名：正确（默认，平台自动算 sign）/ 错误 / 缺失
+  —— 回调类接口（notify / refundNotify）不代签，请求参数原样发送；响应是纯文本，用 _raw 断言，如 {"_raw":"contains:order not exists"}
 期望code：留空或 * 表示不校验；支持 !0 表示不等于 0
 期望字段：JSON 对象，键是响应里的字段路径，值支持
   "SUCCESS"            精确相等
@@ -317,7 +318,8 @@ const API = {
   drop: (id) => fetch('/api/report?id=' + id, {method: 'DELETE'}).then(r => r.json()),
 };
 
-const API_LABEL = {query: '查单', unifiedOrder: '下单', refund: '退款', refundQuery: '退款查询', page: '页面'};
+const API_LABEL = {query: '查单', unifiedOrder: '下单', refund: '退款', refundQuery: '退款查询',
+                   notify: '回调', refundNotify: '退款回调', page: '页面'};
 let state = {cases: null, reports: [], current: null, filter: 'ALL', enabledCount: 0};
 
 function toast(msg, kind) {
@@ -502,7 +504,7 @@ function renderRows(r) {
   }
   let html = `<thead><tr><th>#</th><th>用例</th><th>接口</th><th>状态</th><th>期望 / 实际</th><th>耗时</th></tr></thead><tbody>`;
   rows.forEach(i => {
-    const actual = 'code=' + (i.actual_code || '-') + (i.actual_msg ? ' ' + i.actual_msg : '');
+    const actual = (i.actual_code ? 'code=' + i.actual_code + ' ' : '') + (i.actual_msg || '');
     html += `<tr class="main" data-id="${i.id}">
       <td>${i.seq}</td>
       <td><div class="cname">${esc(i.case_name)}<small>${esc(i.case_id)}</small></div></td>

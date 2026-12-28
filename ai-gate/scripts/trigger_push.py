@@ -16,7 +16,7 @@ def resolve(host, task_id):
         resp = requests.get(f"{host}/api/tasks/{task_id}", timeout=10).json()
         task = resp["data"]
         print(f"  [{task['stage']}] {task['state']}")
-        if task["state"] in ("success", "failed"):
+        if task["state"] in ("success", "blocked", "failed"):
             return task
         time.sleep(1.5)
 

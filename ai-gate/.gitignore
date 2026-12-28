@@ -5,3 +5,5 @@ workspaces/
 reports/
 tools/
 *.log
+deploy/id_ed25519
+deploy/*.pem

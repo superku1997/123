@@ -1,0 +1,32 @@
+services:
+  ai-gate:
+    build: .
+    image: ai-gate:local
+    container_name: ai-gate
+    restart: unless-stopped
+
+    env_file: .env
+    environment:
+      # 容器内必须监听 0.0.0.0，否则宿主机映射不进来
+      GATE_HOST: 0.0.0.0
+      GATE_PORT: "9400"
+      # 私有仓库 Deploy Key：把 https clone 地址改写成 SSH（留空则不改写）
+      GIT_SSH_HOSTS: github.com
+
+    ports:
+      # 只绑宿主机回环：公网入口交给 Caddy/Nginx 反代，不要把 9400 直接开到公网
+      - "127.0.0.1:9400:9400"
+
+    volumes:
+      # 报告、克隆下来的仓库、用例目录都放到宿主机，重建容器不丢
+      - ./reports:/app/reports
+      - ./workspaces:/app/workspaces
+      - ./cases:/app/cases
+      # Deploy Key：服务器上用 ssh-keygen -t ed25519 -f /etc/ai-gate/id_ed25519 -N "" 生成
+      - /etc/ai-gate/id_ed25519:/run/secrets/git_deploy_key:ro
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

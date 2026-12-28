@@ -14,7 +14,6 @@ Jeepay 本地测试平台（零第三方依赖，只用 Python 标准库）
 
 import base64
 import csv
-import hashlib
 import io
 import json
 import os
@@ -42,14 +41,11 @@ DB_PATH = os.path.join(DATA_DIR, "platform.db")
 HOST = "127.0.0.1"
 PORT = 9300
 
-# ---------------- 本地测试商户配置（与项目里的测试商户一致） ----------------
-DEFAULT_GATEWAY = "http://127.0.0.1:9217"
-MCH_NO = "M1796954881"
-APP_ID = "6b1b5b02bd89f79beb013fa3"
-APP_SECRET = (
-    "YP2D5XiNi7stFdluzKITgcwOrDB1QvSZJ8xKMoMfOA0aF0BqAUVQbfWmY0RZIEw4Xh0"
-    "vmrtsdWTzKHtz4HEDfatOt9a12UZMlKWWb9S78yoa0t3uJGDZGW04VVNwXbeI"
-)
+# ---------------- 本地测试商户配置（统一取仓库根目录的 jeepay_sign.py） ----------------
+sys.path.insert(0, os.path.dirname(BASE_DIR))
+from jeepay_sign import APP_ID, GATEWAY, MCH_NO  # noqa: E402
+
+DEFAULT_GATEWAY = GATEWAY
 
 # 接口类型 -> 网关路径
 API_PATHS = {
@@ -57,13 +53,19 @@ API_PATHS = {
     "unifiedOrder": "/api/pay/unifiedOrder",
     "refund": "/api/refund/refundOrder",
     "refundQuery": "/api/refund/query",
+    "notify": "/api/pay/notify/alipay",
+    "refundNotify": "/api/refund/notify/alipay",
 }
+# 回调是「渠道 -> 平台」，报文签名由渠道 RSA 完成，平台不代签，请求参数原样发送
+CALLBACK_APIS = {"notify", "refundNotify"}
 API_ALIAS = {
     "查询": "query", "查单": "query", "query": "query",
     "下单": "unifiedOrder", "统一下单": "unifiedOrder", "unifiedorder": "unifiedOrder",
     "退款": "refund", "refund": "refund",
     "退款查询": "refundQuery", "查退款": "refundQuery", "refundquery": "refundQuery",
     "页面": "page", "页面校验": "page", "page": "page",
+    "回调": "notify", "支付回调": "notify", "异步回调": "notify", "notify": "notify",
+    "退款回调": "refundNotify", "refundnotify": "refundNotify", "refund_notify": "refundNotify",
 }
 
 # 本地 MySQL（仅用于「自动取一条真实订单号」这个可选功能）
@@ -143,15 +145,7 @@ def init_db():
 
 
 # ============================ 签名 / 请求 ============================
-def build_sign(params):
-    """与 JeepayKit.getSign 保持一致：非空参数按 key 排序拼 k=v&，末尾拼 key=appSecret，MD5 转大写。
-
-    Java 侧是对 "k=v&" 整串做大小写不敏感排序，这里同样处理，避免个别前缀相近的参数顺序不一致。
-    """
-    chunks = ["%s=%s&" % (k, v) for k, v in params.items() if v is not None and v != ""]
-    chunks.sort(key=lambda s: s.lower())
-    raw = "".join(chunks) + "key=" + APP_SECRET
-    return hashlib.md5(raw.encode("utf-8")).hexdigest().upper()
+from jeepay_sign import build_sign  # noqa: E402
 
 
 def http_post(url, form, timeout=30):
@@ -226,7 +220,8 @@ def _build_case(raw, ref, errors):
     api_raw = (raw.get("api") or "").strip()
     api = API_ALIAS.get(api_raw.lower()) or API_ALIAS.get(api_raw)
     if not api:
-        errors.append("%s：接口「%s」无法识别（只支持 query/查询、unifiedOrder/下单、refund/退款）"
+        errors.append("%s：接口「%s」无法识别（可选 query/查单、unifiedOrder/下单、refund/退款、"
+                      "refundQuery/退款查询、notify/回调、refundNotify/退款回调、page/页面）"
                       % (ref, api_raw))
         return None
 
@@ -568,8 +563,10 @@ def execute_case(case, gateway, variables):
         item["detail"] = ["变量替换后请求参数不再是合法 JSON：%s" % exc]
         return item
 
-    # 2. 签名
-    if case["sign_mode"] == "正确":
+    # 2. 签名（回调接口不代签：签名由渠道 RSA 生成，报文按用例原样发送）
+    if case["api"] in CALLBACK_APIS:
+        pass
+    elif case["sign_mode"] == "正确":
         params["sign"] = build_sign(params)
     elif case["sign_mode"] == "错误":
         params["sign"] = "0" * 32
@@ -595,8 +592,9 @@ def execute_case(case, gateway, variables):
     try:
         payload = json.loads(text)
     except Exception:
-        item["detail"] = ["响应不是合法 JSON，前 200 字：%s" % text[:200]]
-        return item
+        # 渠道回调响应是纯文本（如 order not exists / ERROR / SUCCESS），
+        # 装进 _raw 后照样能用「期望字段」做包含判断
+        payload = {"_raw": text.strip()}
 
     apply_assertions(item, case, payload)
     return item
@@ -604,8 +602,13 @@ def execute_case(case, gateway, variables):
 
 def apply_assertions(item, case, payload):
     """统一的断言：先比 code，再按「期望字段」逐条比。"""
-    item["actual_code"] = _as_text(payload.get("code"))
-    item["actual_msg"] = _as_text(payload.get("msg"))
+    plain = "code" not in payload and "_raw" in payload
+    if plain:
+        item["actual_code"] = ""
+        item["actual_msg"] = _as_text(payload.get("_raw")).strip()
+    else:
+        item["actual_code"] = _as_text(payload.get("code"))
+        item["actual_msg"] = _as_text(payload.get("msg"))
     problems = []
     ok, msg = check_code(case["expect_code"], payload.get("code"))
     if not ok:
@@ -619,7 +622,10 @@ def apply_assertions(item, case, payload):
         item["detail"] = problems
     else:
         item["status"] = "PASS"
-        item["detail"] = ["code=%s，信息「%s」" % (item["actual_code"], item["actual_msg"])]
+        if plain:
+            item["detail"] = ["HTTP %s，响应文本「%s」" % (item["http_status"], item["actual_msg"][:200])]
+        else:
+            item["detail"] = ["code=%s，信息「%s」" % (item["actual_code"], item["actual_msg"])]
 
 
 # ---------------------- 页面校验 ----------------------

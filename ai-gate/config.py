@@ -39,6 +39,17 @@ class Config:
     # Webhook 签名密钥，留空则不校验（本地模拟触发时用）
     webhook_secret = os.getenv("GITHUB_WEBHOOK_SECRET", "")
 
+    # 手动/CI 触发接口的令牌：留空则不校验（仅限本机）；公网部署务必设置
+    api_token = os.getenv("API_TOKEN", "")
+
+    # 私有仓库 + Deploy Key：把这些域名的 https clone 地址自动改写成 SSH
+    # （GitHub 的 push 报文里给的是 https 地址，不改写会要求输入账号密码）
+    git_ssh_hosts = {
+        item.strip().lower()
+        for item in os.getenv("GIT_SSH_HOSTS", "").split(",")
+        if item.strip()
+    }
+
     # 放行策略
     risk_block_levels = {
         item.strip().lower()

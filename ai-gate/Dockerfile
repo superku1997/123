@@ -1,0 +1,31 @@
+# AI 代码审查闸门 —— 服务器部署镜像
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    GATE_HOST=0.0.0.0 \
+    GATE_PORT=9400 \
+    GIT_DEPLOY_KEY=/run/secrets/git_deploy_key
+
+# git / ssh 客户端 + 预置 github.com 主机指纹（避免首次 clone 卡在 yes/no 交互）
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git openssh-client ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /root/.ssh \
+ && ssh-keyscan -t ed25519,rsa github.com >> /root/.ssh/known_hosts 2>/dev/null \
+ && chmod 600 /root/.ssh/known_hosts
+
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install -r requirements.txt
+COPY . .
+RUN chmod +x /app/deploy/entrypoint.sh
+
+EXPOSE 9400
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9400/health', timeout=3)"
+
+# 任务状态存在内存里，必须单进程（1 worker），并发靠线程
+ENTRYPOINT ["/app/deploy/entrypoint.sh"]
+CMD ["gunicorn", "-b", "0.0.0.0:9400", "-k", "gthread", "-w", "1", "--threads", "8", "--timeout", "600", "--access-logfile", "-", "--error-logfile", "-", "app:app"]

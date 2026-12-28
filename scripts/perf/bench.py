@@ -11,27 +11,17 @@ Jeepay 轻量压测脚本（零依赖，只用标准库）
 前置：先执行 seed.sql 造 10 万条 PFT 开头的订单。
 """
 import argparse
-import hashlib
 import http.client
 import random
+import sys
 import threading
 import time
+from pathlib import Path
 
-MCH_NO = "M1796954881"
-APP_ID = "6b1b5b02bd89f79beb013fa3"
-APP_SECRET = (
-    "YP2D5XiNi7stFdluzKITgcwOrDB1QvSZJ8xKMoMfOA0aF0BqAUVQbfWmY0RZIEw4Xh0"
-    "vmrtsdWTzKHtz4HEDfatOt9a12UZMlKWWb9S78yoa0t3uJGDZGW04VVNwXbeI"
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from jeepay_sign import APP_ID, MCH_NO, build_sign  # noqa: E402
+
 TOTAL_ORDERS = 100000
-
-
-def build_sign(params: dict) -> str:
-    items = sorted(
-        (k, v) for k, v in params.items() if v not in (None, "") and k != "sign"
-    )
-    raw = "&".join(f"{k}={v}" for k, v in items) + f"&key={APP_SECRET}"
-    return hashlib.md5(raw.encode("utf-8")).hexdigest().upper()
 
 
 def worker(host, port, stop_at, latencies, errors, lock):

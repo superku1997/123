@@ -1,0 +1,37 @@
+# ai-gate 反向代理示例（Caddy 会自动申请并续期 HTTPS 证书）
+#
+# 用法：
+#   1. 把 gate.example.com 换成你的域名，邮箱改成你的
+#   2. 放到宿主机 /etc/caddy/Caddyfile，执行 systemctl reload caddy
+#   3. Docker 里的服务只监听 127.0.0.1:9400，公网只经过这里
+
+{
+	email admin@example.com
+}
+
+gate.example.com {
+	encode zstd gzip
+
+	# 可选但推荐：只放行 GitHub webhook 的出口 IP。
+	# IP 段会变，先查 https://api.github.com/meta 里的 hooks 字段再填；
+	# 不想维护 IP 列表时，至少保证下面这行注释掉时 GITHUB_WEBHOOK_SECRET 一定已配置。
+	# @github remote_ip 140.82.112.0/20 192.30.252.0/22 185.199.108.0/22
+	# handle @github {
+	# 	reverse_proxy 127.0.0.1:9400
+	# }
+	# handle {
+	# 	respond "forbidden" 403
+	# }
+
+	reverse_proxy 127.0.0.1:9400 {
+		# 接口收到请求后立刻 202，审查在后台线程跑，正常几百毫秒就返回
+		transport http {
+			read_timeout 30s
+		}
+	}
+
+	log {
+		output file /var/log/caddy/ai-gate.log
+		format json
+	}
+}

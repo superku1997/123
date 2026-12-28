@@ -1,0 +1,9 @@
+# 构建镜像时不要把本地环境、密钥、跑出来的数据打进去
+.env
+reports/
+workspaces/
+deploy/id_ed25519
+deploy/*.pem
+__pycache__/
+*.pyc
+.git/
