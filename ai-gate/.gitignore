@@ -4,6 +4,7 @@ __pycache__/
 workspaces/
 reports/
 tools/
+eval/cache/
 *.log
 deploy/id_ed25519
 deploy/*.pem

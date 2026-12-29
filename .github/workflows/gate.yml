@@ -1,0 +1,54 @@
+name: gate-selftest
+
+# 目标：把「人工跑脚本验证」变成「每次提交自动验证」。
+# 全部用 LLM_MOCK=1，不消耗模型额度，也不需要任何密钥。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 自证脚本要对比 HEAD~1，浅克隆会导致历史缺失、退化成「无变更」
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: pip install -r ai-gate/requirements.txt
+
+      - name: 语法编译检查
+        run: python -m compileall -q ai-gate
+
+      - name: 审查核心逻辑单测
+        run: python ai-gate/tests/test_core.py
+
+      - name: PR 门禁闭环自证
+        env:
+          LLM_MOCK: "1"
+        run: python ai-gate/scripts/verify_pr_gate.py
+
+      - name: 分支保护脚本自证
+        run: python ai-gate/scripts/verify_branch_protection.py
+
+      - name: 评测管道冒烟
+        working-directory: ai-gate/eval
+        env:
+          LLM_MOCK: "1"
+        run: |
+          python build.py
+          # 用独立文件名，避免 CI 的 mock 结果覆盖掉仓库里真实的评测报告
+          python run_eval.py --mock --report mock-smoke.md

@@ -7,8 +7,11 @@
 """
 import argparse
 import time
+from pathlib import Path
 
 import requests
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def resolve(host, task_id):
@@ -24,7 +27,7 @@ def resolve(host, task_id):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="http://127.0.0.1:9400")
-    parser.add_argument("--repo", default=r"d:\L\测开\Pay\ai-gate", help="本地路径或远程仓库地址")
+    parser.add_argument("--repo", default=str(REPO_ROOT), help="本地路径或远程仓库地址（默认本服务所在仓库）")
     parser.add_argument("--before", default="HEAD~1")
     parser.add_argument("--after", default="HEAD")
     args = parser.parse_args()

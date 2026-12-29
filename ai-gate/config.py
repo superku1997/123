@@ -33,6 +33,8 @@ _load_env_file()
 class Config:
     host = os.getenv("GATE_HOST", "127.0.0.1")
     port = int(os.getenv("GATE_PORT", "9400"))
+    # 审查 worker 数：任务先入队再执行，避免突发推送时无限开线程打模型接口
+    gate_workers = max(1, int(os.getenv("GATE_WORKERS", "2")))
 
     # 大模型（OpenAI 兼容协议，默认 DeepSeek）
     llm_api_key = os.getenv("LLM_API_KEY", "")
@@ -51,6 +53,15 @@ class Config:
 
     # Webhook 签名密钥，留空则不校验（本地模拟触发时用）
     webhook_secret = os.getenv("GITHUB_WEBHOOK_SECRET", "")
+
+    # GitHub Check Runs：把审查结论回写到 PR 的 checks 面板，
+    # 配合分支保护里把该检查设为必需，才能让「阻断」真正挡住合并。
+    github_token = os.getenv("GITHUB_TOKEN", "")
+    github_api_url = os.getenv("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    check_run_name = os.getenv("CHECK_RUN_NAME", "ai-gate/risk-review")
+    github_timeout = int(os.getenv("GITHUB_TIMEOUT", "15"))
+    # 报告对外地址前缀：PR 里点「详情」直接跳 HTML 报告，公网部署时改成外网地址
+    public_base_url = os.getenv("PUBLIC_BASE_URL", f"http://{host}:{port}").rstrip("/")
 
     # 手动/CI 触发接口的令牌：留空则不校验（仅限本机）；公网部署务必设置
     api_token = os.getenv("API_TOKEN", "")

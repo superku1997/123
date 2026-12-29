@@ -17,6 +17,16 @@ class LLMError(RuntimeError):
     pass
 
 
+class _Truncated(LLMError):
+    """输出被截断或结构不完整（finish_reason=length / JSON 解析失败），重试通常能恢复。"""
+
+
+_RETRY_HINT = (
+    "\n\n【输出约束】只输出一个 JSON 对象，不要解释、不要代码块、不要 markdown；"
+    "reasons 与 focus_areas 合计不超过 6 条，每条不超过 40 字，确保 JSON 完整闭合。"
+)
+
+
 def chat(messages, temperature=0.1, max_tokens=None):
     if CONFIG.llm_mock:
         return _mock(messages)
@@ -24,8 +34,39 @@ def chat(messages, temperature=0.1, max_tokens=None):
         return _chat_cli(messages)
     if not CONFIG.llm_api_key:
         raise LLMError("未配置 LLM_API_KEY，请在 .env 中填写后重启服务")
+    return _chat_api_with_retry(messages, temperature, max_tokens)
 
-    url = CONFIG.llm_base_url.rstrip("/") + "/chat/completions"
+
+def _chat_api_with_retry(messages, temperature, max_tokens):
+    """失败只重试一次：输出被截断大多是因为理由写太长吃满额度。
+
+    重试时追加输出约束并把额度抬高一半，仍然失败才向上抛，避免无声无息地多烧额度。
+    """
+    last = None
+    for attempt in (1, 2):
+        try:
+            return _chat_api(messages, temperature, max_tokens)
+        except _Truncated as exc:
+            last = exc
+            if attempt == 2:
+                break
+            messages = _with_retry_hint(messages)
+            base = max_tokens or CONFIG.llm_max_tokens
+            max_tokens = int(base * 1.5)
+    raise LLMError(f"大模型连续两次返回不完整结果：{last}")
+
+
+def _with_retry_hint(messages):
+    """把重试提示追加到最后一条 user 消息，保持 system + user 的结构不变。"""
+    out = [dict(item) for item in messages]
+    for item in reversed(out):
+        if item.get("role") == "user":
+            item["content"] = f"{item.get('content', '')}{_RETRY_HINT}"
+            break
+    return out
+
+
+def _chat_api(messages, temperature, max_tokens):
     payload = {
         "model": CONFIG.llm_model,
         "messages": messages,
@@ -33,6 +74,7 @@ def chat(messages, temperature=0.1, max_tokens=None):
         "max_tokens": max_tokens or CONFIG.llm_max_tokens,
         "response_format": {"type": "json_object"},
     }
+    url = CONFIG.llm_base_url.rstrip("/") + "/chat/completions"
     resp = requests.post(
         url,
         headers={
@@ -47,15 +89,21 @@ def chat(messages, temperature=0.1, max_tokens=None):
     choice = resp.json()["choices"][0]
     message = choice.get("message") or {}
     content = message.get("content") or ""
+    finish = choice.get("finish_reason") or "unknown"
     if not content.strip():
-        finish = choice.get("finish_reason") or "unknown"
         reasoning = len(message.get("reasoning_content") or "")
         raise LLMError(
             f"大模型返回空内容（finish_reason={finish}，推理片段 {reasoning} 字，"
             f"max_tokens={CONFIG.llm_max_tokens}）。推理型模型常见于思考过程吃满额度："
             f"调大 LLM_MAX_TOKENS 或改用非推理模型"
         )
-    return _parse_json(content)
+    if finish == "length":
+        raise _Truncated(f"输出被截断（finish_reason=length），内容开头：{content[:120]}")
+    try:
+        return _parse_json(content)
+    except LLMError as exc:
+        # 结构不完整同样属于可重试：多半是理由写太长被截断，重试时会给更严的输出约束
+        raise _Truncated(str(exc)) from exc
 
 
 def _chat_cli(messages):

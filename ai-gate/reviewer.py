@@ -28,6 +28,11 @@ RISK_USER = """请评估下面这次代码变更的风险。
 已经被本次变更修掉的问题不要再计入风险。
 判定 high 的典型情形：变更后仍存在——支付核心链路（下单/回调/退款/签名/金额计算）缺少校验、
 缺少幂等、吞异常、硬编码密钥、SQL 字符串拼接、状态机非法流转、破坏对外接口兼容性。
+先看这次改动的方向，再看结果：
+- 删除或放宽校验（含允许负数、零金额、超限金额入账）、去掉幂等去重、去掉验签、扩大可访问范围 —— 属缺陷，判 high；
+- 新增或加强校验、补充幂等、把弱签名换成 HMAC、把普通比较换成常量时间比较 —— 属于修复，不得判 high。
+语义等价的改写同样不算风险：`if x != A` 写成 `if x not in (A,)`、提取局部变量或方法、
+补充日志/注释/文档字符串、魔法数字提成常量、手动 commit 换成事务上下文管理器。
 
 严格输出如下 JSON：
 {{
@@ -142,8 +147,19 @@ def assess_risk(diff_info):
     }
 
 
+LEVEL_ORDER = {"low": 0, "medium": 1, "high": 2}
+
+
 def verify_risk(diff_info, risk):
-    """二次复核：剔除代码中找不到证据的误判，避免把已修复的问题继续算作风险。"""
+    """二次复核：剔除代码中找不到证据的误判。
+
+    注意：复核结果只作为报告里的补充分析，**不参与放行/阻断决策**。
+    依据 eval/评测报告.md 的实测数据，复核会让漏报从 0% 涨到 25%（把 5 条真高危降级放行），
+    换来误报从 15% 降到 5%；支付场景下这个交换不划算。
+
+    此外方向是单向的：复核只能把等级往下修，不能往上抬，
+    否则「降误报」的环节自己就会变成新的误报来源。
+    """
     if not risk.get("reasons"):
         return risk
     user = RISK_VERIFY_USER.format(
@@ -153,13 +169,19 @@ def verify_risk(diff_info, risk):
     data = chat([{"role": "system", "content": RISK_VERIFY_SYSTEM}, {"role": "user", "content": user}])
 
     kept = [item.get("reason", "") for item in (data.get("kept") or []) if item.get("reason")]
-    level = str(data.get("risk_level", risk["risk_level"])).lower()
-    if level not in {"high", "medium", "low"}:
-        level = risk["risk_level"]
     if not kept:
         level, score = "low", 20
     else:
-        score = int(data.get("score", risk["score"]))
+        proposed = str(data.get("risk_level", risk["risk_level"])).lower()
+        if proposed not in LEVEL_ORDER:
+            proposed = risk["risk_level"]
+        # 只接受降级：更高等级一律退回首次评估的结论
+        level = proposed if LEVEL_ORDER[proposed] < LEVEL_ORDER[risk["risk_level"]] else risk["risk_level"]
+        try:
+            proposed_score = int(data.get("score", risk["score"]))
+        except (TypeError, ValueError):
+            proposed_score = risk["score"]
+        score = min(proposed_score, risk["score"])
     return {
         "risk_level": level,
         "score": score,

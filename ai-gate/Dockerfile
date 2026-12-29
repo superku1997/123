@@ -28,6 +28,8 @@ EXPOSE 9400
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9400/health', timeout=3)"
 
-# 任务状态存在内存里，必须单进程（1 worker），并发靠线程
+# 任务队列是进程内线程池 + tasks.json 索引，必须单进程（-w 1）：
+# 多进程会各自恢复同一批待执行任务，导致同一提交被审多遍。
+# 进程内并发由 GATE_WORKERS 控制（默认 2），gunicorn 的 threads 只负责处理 HTTP。
 ENTRYPOINT ["/app/deploy/entrypoint.sh"]
 CMD ["gunicorn", "-b", "0.0.0.0:9400", "-k", "gthread", "-w", "1", "--threads", "8", "--timeout", "600", "--access-logfile", "-", "--error-logfile", "-", "app:app"]

@@ -9,11 +9,16 @@ RISK_LABEL = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 VERDICT_LABEL = {"pass": "通过", "fail": "不通过", "skip": "跳过"}
 
 
-def build_markdown(task, diff_info, risk, case_results, decision, revert=None):
+def build_markdown(task, diff_info, risk, case_results, decision, revert=None, review=None):
+    pr = task.get("pr") or {}
     lines = [
         f"# 代码变更审查报告 {task['id']}",
         "",
         f"- 仓库：{task['repo_url']}",
+    ]
+    if pr:
+        lines.append(f"- 来源：Pull Request #{pr.get('number')}（{pr.get('html_url') or '无链接'}）")
+    lines += [
         f"- 对比范围：`{diff_info['base'][:8]}` → `{diff_info['target'][:8]}`",
         f"- 变更统计：{diff_info['stat'] or '无'}",
         f"- 生成时间：{now_str()}",
@@ -40,8 +45,17 @@ def build_markdown(task, diff_info, risk, case_results, decision, revert=None):
         lines += ["风险点：", ""] + [f"{idx}. {item}" for idx, item in enumerate(risk["reasons"], 1)] + [""]
     if risk.get("focus_areas"):
         lines += ["回归重点：", ""] + [f"- {item}" for item in risk["focus_areas"]] + [""]
-    if risk.get("dropped"):
-        lines += ["复核阶段剔除的误判：", ""] + [f"- {item}" for item in risk["dropped"]] + [""]
+    if review:
+        lines += [
+            "复核意见（**不参与阻断决策**，结论以上面的首次评估为准）：",
+            "",
+            f"复核判定：{RISK_LABEL.get(review.get('risk_level'), review.get('risk_level'))}（{review.get('score')} 分）",
+            "",
+        ]
+        if review.get("reasons"):
+            lines += ["复核保留的问题：", ""] + [f"- {item}" for item in review["reasons"]] + [""]
+        if review.get("dropped"):
+            lines += ["复核剔除的误判：", ""] + [f"- {item}" for item in review["dropped"]] + [""]
 
     lines += ["## 四、用例校验", ""]
     if case_results:
@@ -266,8 +280,8 @@ def diff_brief(task):
     return f"{base} → {target}"
 
 
-def save_report(task, diff_info, risk, case_results, decision, revert=None):
-    markdown_text = build_markdown(task, diff_info, risk, case_results, decision, revert)
+def save_report(task, diff_info, risk, case_results, decision, revert=None, review=None):
+    markdown_text = build_markdown(task, diff_info, risk, case_results, decision, revert, review)
     (CONFIG.report_dir / f"{task['id']}.md").write_text(markdown_text, encoding="utf-8")
     (CONFIG.report_dir / f"{task['id']}.html").write_text(
         build_html(markdown_text, task, risk, decision), encoding="utf-8"
@@ -283,6 +297,7 @@ def save_report(task, diff_info, risk, case_results, decision, revert=None):
             "commits": diff_info["commits"],
         },
         "risk": risk,
+        "review": review,
         "cases": case_results,
         "decision": decision,
         "revert": revert,

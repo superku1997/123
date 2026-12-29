@@ -101,6 +101,17 @@ def diff_between(repo_path, before, after):
     }
 
 
+def merge_base(repo_path, base, head):
+    """取两个提交的共同祖先，作为 PR 场景的对比基线。
+
+    直接拿 base 分支的最新提交做基线，会把「别人在 base 分支上的提交」也算进本次变更，
+    审出来的范围和 PR 页面显示的不一致；用 merge-base 才是这个 PR 真正带进来的改动。
+    """
+    if not base or not head:
+        return base
+    return _git(["merge-base", base, head], cwd=repo_path).strip() or base
+
+
 def revert_patch(repo_path, base, target):
     """生成把 target 回退到 base 的补丁，也就是撤销本次变更。"""
     return _git(["diff", "--binary", target, base], cwd=repo_path)
