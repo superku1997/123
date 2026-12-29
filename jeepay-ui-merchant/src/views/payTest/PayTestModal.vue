@@ -37,7 +37,7 @@
 </template>
 <script setup lang="tsx">
 import ReconnectingWebSocket from 'reconnectingwebsocket'
-import { getWebSocketPrefix } from '@/api/manage'
+import { getWebSocketPrefix, getWsTicket } from '@/api/manage'
 import { reactive, getCurrentInstance } from 'vue'
 
 const { $infoBox, $access } = getCurrentInstance()!.appContext.config.globalProperties
@@ -120,30 +120,32 @@ function showModal(wayCode, apiRes) {
   }
   // 如果上面未关闭条码框，则代表进入webScoket，那么先在此处关闭条码框
   emit('closeBarCode') // 关闭条码框
-  // 监听响应结果
-  vdata.payOrderWebSocket = new ReconnectingWebSocket(
-    getWebSocketPrefix() + '/api/anon/ws/payOrder/' + apiRes.payOrderId + '/' + new Date().getTime()
-  )
-  vdata.payOrderWebSocket.onopen = () => {}
-  vdata.payOrderWebSocket.onmessage = (msgObject) => {
-    const resMsgObject = JSON.parse(msgObject.data)
-    if (resMsgObject.state === 2) {
-      handleClose()
-      const succModal = $infoBox.modalSuccess('支付成功', <div>2s后自动关闭...</div>)
-      setTimeout(() => {
-        succModal.destroy()
-      }, 2000)
-    } else {
-      handleClose()
-      $infoBox.modalError(
-        '支付失败',
-        <div>
-          <div>错误码：{apiRes.errCode}</div>
-          <div>错误信息：{apiRes.errMsg}</div>
-        </div>
-      )
+  // 监听响应结果（先换取订阅票据，握手时携带；票据 5 分钟有效，重连场景可复用）
+  getWsTicket('payOrder', apiRes.payOrderId).then((ticket) => {
+    vdata.payOrderWebSocket = new ReconnectingWebSocket(
+      getWebSocketPrefix() + '/api/anon/ws/payOrder/' + apiRes.payOrderId + '/' + new Date().getTime() + '?ticket=' + ticket
+    )
+    vdata.payOrderWebSocket.onopen = () => {}
+    vdata.payOrderWebSocket.onmessage = (msgObject) => {
+      const resMsgObject = JSON.parse(msgObject.data)
+      if (resMsgObject.state === 2) {
+        handleClose()
+        const succModal = $infoBox.modalSuccess('支付成功', <div>2s后自动关闭...</div>)
+        setTimeout(() => {
+          succModal.destroy()
+        }, 2000)
+      } else {
+        handleClose()
+        $infoBox.modalError(
+          '支付失败',
+          <div>
+            <div>错误码：{apiRes.errCode}</div>
+            <div>错误信息：{apiRes.errMsg}</div>
+          </div>
+        )
+      }
     }
-  }
+  })
 }
 function handleClose() {
   if (vdata.payOrderWebSocket) {

@@ -256,6 +256,15 @@ export function getWebSocketPrefix () {
   return prefix + domain + (base === '/' ? '' : base.replace(/\/$/, ''))
 }
 
+/** 获取 WebSocket 订阅票据（ws 为匿名路径，握手时需以 ?ticket= 携带，见后端 WsTicketKit） **/
+export function getWsTicket (type, bizId) {
+  return request.request({
+    url: '/api/wsTicket',
+    method: 'GET',
+    params: { type: type, bizId: bizId }
+  })
+}
+
 /** 查询支付宝授权地址URL **/
 export function queryAlipayIsvsubMchAuthUrl (mchAppId) {
   return request.request({

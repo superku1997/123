@@ -19,7 +19,7 @@
 </template>
 <script setup lang="ts">
 import ReconnectingWebSocket from 'reconnectingwebsocket'
-import { getWebSocketPrefix, getChannelUserQrImgUrl } from '@/api/manage'
+import { getWebSocketPrefix, getChannelUserQrImgUrl, getWsTicket } from '@/api/manage'
 import { reactive } from 'vue'
 
 const emit = defineEmits(['changeChannelUserId'])
@@ -63,18 +63,20 @@ function showModal(appId, ifCode, extObject) {
 
     vdata.open = true // 打开弹窗
 
-    // 监听响应结果
-    vdata.transferOrderWebSocket = new ReconnectingWebSocket(
-      getWebSocketPrefix() + '/api/anon/ws/channelUserId/' + appId + '/' + cid
-    )
-    vdata.transferOrderWebSocket.onopen = () => {}
-    vdata.transferOrderWebSocket.onmessage = (msgObject) => {
-      emit('changeChannelUserId', {
-        channelUserId: msgObject.data,
-        extObject: vdata.extObject,
-      }) // 上层赋值
-      handleClose()
-    }
+    // 监听响应结果（先换取订阅票据，握手时携带）
+    getWsTicket('channelUserId', appId).then((ticket) => {
+      vdata.transferOrderWebSocket = new ReconnectingWebSocket(
+        getWebSocketPrefix() + '/api/anon/ws/channelUserId/' + appId + '/' + cid + '?ticket=' + ticket
+      )
+      vdata.transferOrderWebSocket.onopen = () => {}
+      vdata.transferOrderWebSocket.onmessage = (msgObject) => {
+        emit('changeChannelUserId', {
+          channelUserId: msgObject.data,
+          extObject: vdata.extObject,
+        }) // 上层赋值
+        handleClose()
+      }
+    })
   })
 }
 

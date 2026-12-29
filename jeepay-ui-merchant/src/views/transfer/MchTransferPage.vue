@@ -162,7 +162,7 @@
 
 <script setup lang="tsx">
 import ReconnectingWebSocket from 'reconnectingwebsocket'
-import { API_URL_MCH_APP, req, queryMchTransferIfCode, doTransfer, getWebSocketPrefix } from '@/api/manage' // 接口
+import { API_URL_MCH_APP, req, queryMchTransferIfCode, doTransfer, getWebSocketPrefix, getWsTicket } from '@/api/manage' // 接口
 import ChannelUserModal from '@/components/ChannelUser/ChannelUserModal.vue'
 import { use } from 'echarts'
 import { reactive, getCurrentInstance, ref, onMounted } from 'vue'
@@ -302,30 +302,32 @@ function immediatelyPay() {
           vdata.openTransConfirmModal = true
           vdata.openTransConfirmUrl = channelResData.userH5ConfirmQrImgUrl
 
-          // 监听响应结果
-          vdata.transferOrderWebSocket = new ReconnectingWebSocket(
-            getWebSocketPrefix() + '/api/anon/ws/transferOrder/' + apiRes.transferId + '/' + new Date().getTime()
-          )
-          vdata.transferOrderWebSocket.onopen = () => {}
-          vdata.transferOrderWebSocket.onmessage = (msgObject) => {
-            const resMsgObject = JSON.parse(msgObject.data)
-            if (resMsgObject.state === 2) {
-              handleClose()
-              const succModal = $infoBox.modalSuccess('转账成功', <div>2s后自动关闭...</div>)
-              setTimeout(() => {
-                succModal.destroy()
-              }, 2000)
-            } else {
-              handleClose()
-              $infoBox.modalError(
-                '转账失败',
-                <div>
-                  <div>错误码：{apiRes.errCode}</div>
-                  <div>错误信息：{apiRes.errMsg}</div>
-                </div>
-              )
+          // 监听响应结果（先换取订阅票据，握手时携带）
+          getWsTicket('transferOrder', apiRes.transferId).then((ticket) => {
+            vdata.transferOrderWebSocket = new ReconnectingWebSocket(
+              getWebSocketPrefix() + '/api/anon/ws/transferOrder/' + apiRes.transferId + '/' + new Date().getTime() + '?ticket=' + ticket
+            )
+            vdata.transferOrderWebSocket.onopen = () => {}
+            vdata.transferOrderWebSocket.onmessage = (msgObject) => {
+              const resMsgObject = JSON.parse(msgObject.data)
+              if (resMsgObject.state === 2) {
+                handleClose()
+                const succModal = $infoBox.modalSuccess('转账成功', <div>2s后自动关闭...</div>)
+                setTimeout(() => {
+                  succModal.destroy()
+                }, 2000)
+              } else {
+                handleClose()
+                $infoBox.modalError(
+                  '转账失败',
+                  <div>
+                    <div>错误码：{apiRes.errCode}</div>
+                    <div>错误信息：{apiRes.errMsg}</div>
+                  </div>
+                )
+              }
             }
-          }
+          })
         }else{
 
           $infoBox.modalWarning('转账处理中', <div>请前往转账订单列表查看最终状态</div>)
