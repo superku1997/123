@@ -79,9 +79,12 @@ public class JeepayKit {
         }
         String result = sb.toString();
         result += "key=" + key;
-        log.info("signStr:{}", result);
         result = md5(result, encodingCharset).toUpperCase();
-        log.info("sign:{}", result);
+        // [安全] 签名原文含商户密钥，禁止输出到日志（历史版本曾 log.info 原文，导致 appSecret 明文落盘）。
+        // 这里只记录参数个数与最终签名值，二者都不足以反推密钥。
+        if (log.isDebugEnabled()) {
+            log.debug("sign calculated, paramCount={}, sign={}", map.size(), result);
+        }
         return result;
     }
 

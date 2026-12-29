@@ -15,7 +15,7 @@
  */
 package com.jeequan.jeepay.mch.websocket.server;
 
-import com.alibaba.fastjson.JSONObject;
+import com.jeequan.jeepay.mch.websocket.WsTicketKit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -61,11 +61,19 @@ public class WsPayOrderServer {
     //支付订单号
     private String payOrderId = "";
 
+    //是否已登记订阅：握手被拒的连接不会登记，但 onClose 仍会被回调，需要据此跳过清理
+    private boolean registered = false;
+
     /**
      * 连接建立成功调用的方法
      */
     @OnOpen
     public void onOpen(Session session, @PathParam("payOrderId") String payOrderId, @PathParam("cid") String cid) {
+
+        // [安全] 握手必须携带有效票据，否则拒绝：订单号可枚举，不能凭订单号订阅他人订单
+        if (!WsTicketKit.checkHandshake(session, "payOrder", payOrderId)) {
+            return;
+        }
 
         try {
             //设置当前属性
@@ -80,6 +88,7 @@ public class WsPayOrderServer {
             wsServerSet.add(this);
             wsOrderIdMap.put(payOrderId, wsServerSet);
 
+            this.registered = true;
             addOnlineCount(); //在线数加1
             logger.info("cid[{}],payOrderId[{}]连接开启监听！当前在线人数为{}", cid, payOrderId, onlineClientSize);
 
@@ -93,6 +102,10 @@ public class WsPayOrderServer {
      */
     @OnClose
     public void onClose() {
+
+        if(!this.registered) {
+            return;
+        }
 
         Set wsSet = wsOrderIdMap.get(this.payOrderId);
         wsSet.remove(this);

@@ -24,11 +24,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.util.UriUtils;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 /*
 * 静态文件下载/预览 ctrl
@@ -48,19 +50,27 @@ public class StaticController extends CommonCtrl {
 
         try {
 
-            //查找图片文件
-            File imgFile = new File(ossYmlConfig.getOss().getFilePublicPath() + File.separator + request.getRequestURI().substring(24));
-            if(!imgFile.isFile() || !imgFile.exists()) {
+            // [安全] 先规范化再校验前缀，防止 ../ 路径穿越
+            String prefix = "/api/anon/localOssFiles/";
+            String uri = request.getRequestURI();
+            if (!uri.startsWith(prefix)) {
+                return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+            }
+            String relative = UriUtils.decode(uri.substring(prefix.length()), StandardCharsets.UTF_8);
+
+            Path basePath = Paths.get(ossYmlConfig.getOss().getFilePublicPath()).toAbsolutePath().normalize();
+            Path imgPath = basePath.resolve(relative).normalize();
+
+            if (!imgPath.startsWith(basePath) || !Files.isRegularFile(imgPath)) {
                 return new ResponseEntity<>(HttpStatus.NOT_FOUND);
             }
 
             //输出文件流（图片格式）
             HttpHeaders httpHeaders = new HttpHeaders();
-//            httpHeaders.setContentType(MediaType.IMAGE_JPEG);  //图片格式
-            InputStream inputStream = new FileInputStream(imgFile);
+            InputStream inputStream = Files.newInputStream(imgPath);
             return new ResponseEntity<>(new InputStreamResource(inputStream), httpHeaders, HttpStatus.OK);
 
-        } catch (FileNotFoundException e) {
+        } catch (Exception e) {
             logger.error("static file error", e);
             return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
         }

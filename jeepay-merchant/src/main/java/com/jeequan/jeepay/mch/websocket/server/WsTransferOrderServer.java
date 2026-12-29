@@ -15,6 +15,7 @@
  */
 package com.jeequan.jeepay.mch.websocket.server;
 
+import com.jeequan.jeepay.mch.websocket.WsTicketKit;
 import jakarta.websocket.OnClose;
 import jakarta.websocket.OnError;
 import jakarta.websocket.OnOpen;
@@ -60,11 +61,19 @@ public class WsTransferOrderServer {
     //转账订单号
     private String transferId = "";
 
+    //是否已登记订阅：握手被拒的连接不会登记，但 onClose 仍会被回调，需要据此跳过清理
+    private boolean registered = false;
+
     /**
      * 连接建立成功调用的方法
      */
     @OnOpen
     public void onOpen(Session session, @PathParam("transferId") String transferId, @PathParam("cid") String cid) {
+
+        // [安全] 握手必须携带有效票据，否则拒绝：转账单号可枚举，不能凭单号订阅他人转账状态
+        if (!WsTicketKit.checkHandshake(session, "transferOrder", transferId)) {
+            return;
+        }
 
         try {
             //设置当前属性
@@ -79,6 +88,7 @@ public class WsTransferOrderServer {
             wsServerSet.add(this);
             wsOrderIdMap.put(transferId, wsServerSet);
 
+            this.registered = true;
             addOnlineCount(); //在线数加1
             logger.info("cid[{}],transferId[{}]连接开启监听！当前在线人数为{}", cid, transferId, onlineClientSize);
 
@@ -92,6 +102,10 @@ public class WsTransferOrderServer {
      */
     @OnClose
     public void onClose() {
+
+        if(!this.registered) {
+            return;
+        }
 
         Set wsSet = wsOrderIdMap.get(this.transferId);
         wsSet.remove(this);

@@ -27,8 +27,11 @@ import com.jeequan.jeepay.service.impl.MchNotifyRecordService;
 import com.jeequan.jeepay.service.impl.PayOrderService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.URI;
 import java.util.Map;
 
 /**
@@ -48,6 +51,41 @@ public class PayOrderMchNotifyMQReceiver implements PayOrderMchNotifyMQ.IMQRecei
     private MchNotifyRecordService mchNotifyRecordService;
     @Autowired
     private IMQSender mqSender;
+
+    /** [安全] 本地联调开关：默认 false，即禁止回调指向内网/回环地址 */
+    @Value("${isys.security.allow-internal-notify:false}")
+    private boolean allowInternalNotify;
+
+    /**
+     * [安全] 回调地址白名单校验：仅允许 http/https，且解析后的 IP 不得为回环、内网、链路本地、组播地址。
+     * 目的是阻断「商户把 notifyUrl 配成内网地址」从而让本服务替其发起内网请求（SSRF）。
+     */
+    private boolean isSafeNotifyUrl(String notifyUrl) {
+
+        try {
+            URI uri = new URI(notifyUrl);
+            String scheme = uri.getScheme();
+            if (scheme == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return false;
+            }
+            String host = uri.getHost();
+            if (StrUtil.isBlank(host)) {
+                return false;
+            }
+            // 逐个解析 A/AAAA 记录，任一命中内网网段即拒绝（同时可抵御部分 DNS 重绑定）
+            for (InetAddress address : InetAddress.getAllByName(host)) {
+                if (address.isLoopbackAddress() || address.isAnyLocalAddress() || address.isLinkLocalAddress()
+                        || address.isSiteLocalAddress() || address.isMulticastAddress()) {
+                    return false;
+                }
+            }
+            return true;
+
+        } catch (Exception e) {
+            log.warn("notifyUrl 解析失败，按不安全处理：{}", notifyUrl);
+            return false;
+        }
+    }
 
     @Override
     public void receive(PayOrderMchNotifyMQ.MsgPayload payload) {
@@ -71,6 +109,14 @@ public class PayOrderMchNotifyMQReceiver implements PayOrderMchNotifyMQ.IMQRecei
 
             String notifyUrl = record.getNotifyUrl();
             String res = "";
+
+            // [安全] 回调地址校验，防止通过商户配置指向内网形成 SSRF
+            if (!allowInternalNotify && !isSafeNotifyUrl(notifyUrl)) {
+                log.error("notifyUrl 不安全，已拒绝发送：notifyId={}, url={}", notifyId, notifyUrl);
+                mchNotifyRecordService.updateNotifyResult(notifyId, MchNotifyRecord.STATE_FAIL, "notifyUrl不允许指向内网地址");
+                return;
+            }
+
             try {
                 // res = HttpUtil.createPost(notifyUrl).timeout(20000).execute().body();
 

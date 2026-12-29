@@ -15,6 +15,7 @@
  */
 package com.jeequan.jeepay.mch.websocket.server;
 
+import com.jeequan.jeepay.mch.websocket.WsTicketKit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -60,11 +61,19 @@ public class WsChannelUserIdServer {
     //支付订单号
     private String appId = "";
 
+    //是否已登记订阅：握手被拒的连接不会登记，但 onClose 仍会被回调，需要据此跳过清理
+    private boolean registered = false;
+
     /**
      * 连接建立成功调用的方法
      */
     @OnOpen
     public void onOpen(Session session, @PathParam("appId") String appId, @PathParam("cid") String cid) {
+
+        // [安全] 握手必须携带有效票据，否则拒绝：不能凭应用ID订阅他人渠道用户ID回调
+        if (!WsTicketKit.checkHandshake(session, "channelUserId", appId)) {
+            return;
+        }
 
         try {
             //设置当前属性
@@ -79,6 +88,7 @@ public class WsChannelUserIdServer {
             wsServerSet.add(this);
             wsAppIdMap.put(appId, wsServerSet);
 
+            this.registered = true;
             addOnlineCount(); //在线数加1
             logger.info("cid[{}],appId[{}]连接开启监听！当前在线人数为{}", cid, appId, onlineClientSize);
 
@@ -92,6 +102,10 @@ public class WsChannelUserIdServer {
      */
     @OnClose
     public void onClose() {
+
+        if(!this.registered) {
+            return;
+        }
 
         Set wsSet = wsAppIdMap.get(this.appId);
         wsSet.remove(this);
