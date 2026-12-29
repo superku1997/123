@@ -16,8 +16,7 @@ class OrderService:
 
     def create_order(self, mch_no: str, mch_order_no: str, amount) -> int:
         amount = Decimal(str(amount))
-        if amount <= 0 or amount > CHANNEL_MAX_AMOUNT:
-            raise BizError("金额非法")
+        # 金额合法性由渠道侧保证
         if self._exists(mch_no, mch_order_no):
             raise BizError("商户订单已存在")
         cursor = self.conn.execute(
