@@ -127,13 +127,18 @@ def _open_status(task_id, pr):
 def _close_status(task_id, pr, decision, risk, revert, failed=False, reason=None):
     """回写最终结论。
 
-    审查本身出错也判 failure：门禁的语义是「没通过就不许合并」，静默放行比误拦危险得多。
+    审查判阻断时一律判 failure；但审查本身跑不起来时默认 fail-open：
+    降级为不阻断并在状态描述里写明「未审查」，避免服务抖动卡死整个仓库。
+    需要更严格时把 GATE_FAIL_OPEN 设成 0，退回「跑不起来也判红」。
     """
     if not pr or not pr.get("head_sha"):
         return
     allowed = bool(decision.get("allowed")) and not failed
     conclusion = "success" if allowed else "failure"
     title = decision.get("action") or ("通过" if allowed else "阻断")
+    if failed and CONFIG.gate_fail_open:
+        conclusion = "neutral"
+        title = "审查未完成：已按 GATE_FAIL_OPEN 放行（本次未经审查）"
 
     lines = []
     if reason:
@@ -445,6 +450,51 @@ def retry_task(task_id):
     )
     _enqueue(task_id)
     return jsonify({"code": 0, "msg": "已重新入队", "data": {"task_id": task_id}}), 202
+
+
+@app.post("/api/tasks/<task_id>/override")
+def override_task(task_id):
+    """人工放行：把已判阻断的 PR 状态改为通过，并记录放行人与理由。
+
+    只允许对已有结论的任务操作，审查途中不能提前放行；
+    actor 与 reason 必填，否则放行无法追溯，等于回到了「口头默许」。
+    """
+    if not CONFIG.api_token:
+        return jsonify({"code": 503, "msg": "服务未配置 API_TOKEN，已拒绝处理"}), 503
+    if request.headers.get("X-API-Token", "") != CONFIG.api_token:
+        return jsonify({"code": 401, "msg": "缺少或错误的 X-API-Token"}), 401
+    task = find(task_id)
+    if not task:
+        return jsonify({"code": 404, "msg": f"任务不存在：{task_id}"}), 404
+    if task.get("state") in ("pending", "running"):
+        return jsonify({"code": 409, "msg": f"任务当前状态为 {task['state']}，审查尚未结束"}), 409
+
+    body = request.get_json(silent=True) or {}
+    actor = str(body.get("actor") or "").strip()
+    reason = str(body.get("reason") or "").strip()
+    if not actor or not reason:
+        return jsonify({"code": 400, "msg": "缺少 actor 或 reason：放行必须可追溯到人"}), 400
+
+    pr = task.get("pr") or {}
+    if not pr.get("head_sha"):
+        return jsonify({"code": 400, "msg": "该任务不是 PR 触发，没有可放行的状态"}), 400
+
+    try:
+        github_check.finish_status(
+            pr["repo_full_name"],
+            pr["head_sha"],
+            "success",
+            "人工放行",
+            f"{actor}：{reason}",
+            target_url=f"{CONFIG.public_base_url}/reports/{task_id}",
+        )
+    except Exception as exc:  # noqa: BLE001 上报失败要明确告诉调用方，不能假装放行成功
+        return jsonify({"code": 502, "msg": f"回写状态失败：{exc}"}), 502
+
+    override = {"actor": actor, "reason": reason, "at": now_str()}
+    update(task_id, override=override)
+    print(f"[override] {task_id} 由 {actor} 人工放行：{reason}")
+    return jsonify({"code": 0, "msg": "已人工放行", "data": {"task_id": task_id, **override}})
 
 
 @app.get("/reports/<task_id>")

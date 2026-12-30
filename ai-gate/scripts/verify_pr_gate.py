@@ -205,6 +205,30 @@ def main():
     unauthed = client.post(f"/api/tasks/{task_id}/retry")
     ok &= check("重试必须带 API Token", unauthed.status_code == 401, f"HTTP {unauthed.status_code}")
 
+    # ---- 人工放行：必须可追溯，且只对已结束的任务生效 ----
+    posts_before = len([c for c in CALLS if c["method"] == "POST"])
+    no_reason = client.post(f"/api/tasks/{task_id}/override", headers={"X-API-Token": TOKEN}, json={"actor": "qa"})
+    ok &= check("人工放行必须写理由", no_reason.status_code == 400, f"HTTP {no_reason.status_code}")
+    ok &= check("缺理由时不回写状态", len([c for c in CALLS if c["method"] == "POST"]) == posts_before)
+
+    unauthed = client.post(f"/api/tasks/{task_id}/override", json={"actor": "qa", "reason": "已人工确认"})
+    ok &= check("人工放行必须带 API Token", unauthed.status_code == 401, f"HTTP {unauthed.status_code}")
+
+    allowed = client.post(
+        f"/api/tasks/{task_id}/override",
+        headers={"X-API-Token": TOKEN},
+        json={"actor": "qa-张三", "reason": "已线下确认仅影响内部测试环境"},
+    )
+    ok &= check("人工放行成功", allowed.status_code == 200, f"HTTP {allowed.status_code}")
+    last = [c for c in CALLS if c["method"] == "POST"][-1]
+    ok &= check("放行后状态为 success", last["payload"].get("state") == "success", str(last["payload"].get("state")))
+    ok &= check("放行描述可追溯到人", "qa-张三" in (last["payload"].get("description") or ""))
+    saved = get(task_id) or {}
+    ok &= check(
+        "放行记录落盘",
+        (saved.get("override") or {}).get("actor") == "qa-张三" and bool((saved.get("override") or {}).get("at")),
+    )
+
     server.shutdown()
     print("\n结果：" + ("全部通过" if ok else "存在失败项"))
     return 0 if ok else 1

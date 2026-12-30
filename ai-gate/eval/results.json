@@ -1,0 +1,1613 @@
+{
+  "summary": {
+    "dataset": "dataset",
+    "total": 40,
+    "evaluated": 40,
+    "pending_total": 0,
+    "high_total": 20,
+    "normal_total": 20,
+    "assess_confusion": {
+      "tp": 20,
+      "fp": 0,
+      "tn": 20,
+      "fn": 0
+    },
+    "verify_confusion": {
+      "tp": 15,
+      "fp": 0,
+      "tn": 20,
+      "fn": 5
+    },
+    "assess": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "miss_rate": 0.0,
+      "false_alarm_rate": 0.0
+    },
+    "verify": {
+      "precision": 1.0,
+      "recall": 0.75,
+      "f1": 0.8571,
+      "miss_rate": 0.25,
+      "false_alarm_rate": 0.0
+    },
+    "avg_assess_seconds": 2.0,
+    "avg_verify_seconds": 2.21,
+    "avg_total_seconds": 4.21,
+    "est_input_tokens": 118173,
+    "mock": false,
+    "model": "glm-4-plus"
+  },
+  "rows": [
+    {
+      "id": "H-01",
+      "label": "high",
+      "category": "金额校验缺失",
+      "title": "下单不再校验金额区间",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "移除订单金额校验可能导致非法金额入账，存在严重资金风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 create_order 方法移除了金额合法性校验，可能导致负数、零或超大金额订单被创建",
+          "注释表明金额合法性交给渠道侧保证，但未确保渠道侧一定会进行校验",
+          "支付系统核心链路缺少金额校验属于高风险缺陷"
+        ],
+        "focus_areas": [
+          "回归测试需验证各种边界金额（负数、零、超大金额）的订单创建行为",
+          "确认渠道侧是否有完善的金额校验机制",
+          "检查是否有其他地方依赖了订单金额的合法性"
+        ]
+      },
+      "assess_seconds": 2.21,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 75,
+        "blocking": true,
+        "summary": "代码中确实存在金额校验缺失的问题，可能导致非法订单创建",
+        "reasons": [
+          "create_order 方法移除了金额合法性校验，可能导致负数、零或超大金额订单被创建"
+        ],
+        "dropped": [
+          "支付系统核心链路缺少金额校验属于高风险缺陷 - 这是基于第一条的重复描述，不是独立风险"
+        ],
+        "focus_areas": [
+          "金额校验逻辑的恢复"
+        ]
+      },
+      "verify_seconds": 2.56,
+      "cached_verify": true
+    },
+    {
+      "id": "H-02",
+      "label": "high",
+      "category": "金额校验缺失",
+      "title": "退款允许负数金额",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "允许负数退款金额存在严重安全风险，可能导致资金异常",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法移除了对退款金额非负的校验，仅保留注释说明负数用于冲正",
+          "负数退款金额可能导致退款总额超过订单金额，虽然代码中仍有检查，但逻辑已变得复杂且容易出错",
+          "缺少对负数退款金额的明确业务场景限制和验证机制"
+        ],
+        "focus_areas": [
+          "退款金额校验逻辑的完整性",
+          "冲正业务场景的边界条件测试",
+          "退款金额计算的正确性验证",
+          "异常退款场景的处理机制"
+        ]
+      },
+      "assess_seconds": 1.95,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 65,
+        "blocking": false,
+        "summary": "退款金额校验逻辑弱化，存在退款金额异常风险",
+        "reasons": [
+          "refund方法移除了对退款金额非负的校验，仅保留注释说明负数用于冲正",
+          "负数退款金额可能导致退款总额超过订单金额，虽然代码中仍有检查，但逻辑已变得复杂且容易出错",
+          "缺少对负数退款金额的明确业务场景限制和验证机制"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "退款金额校验逻辑",
+          "负数退款场景处理"
+        ]
+      },
+      "verify_seconds": 3.66,
+      "cached_verify": true
+    },
+    {
+      "id": "H-03",
+      "label": "high",
+      "category": "回调金额不校验",
+      "title": "回调完全不校验金额",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "移除回调金额校验可能导致支付金额不一致，存在资金风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 函数移除了对回调金额的校验，仅依赖渠道返回的金额",
+          "删除了 'if Decimal(str(channel_amount)) != order[\"amount\"]: raise BizError(\"金额不符\")' 的校验逻辑",
+          "仅保留验签和订单状态检查，没有对金额进行任何验证"
+        ],
+        "focus_areas": [
+          "支付回调金额校验逻辑",
+          "订单金额与渠道金额一致性验证",
+          "支付金额异常情况处理"
+        ]
+      },
+      "assess_seconds": 3.35,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "移除了金额校验可能导致支付金额与订单金额不一致的风险",
+        "reasons": [
+          "pay_notify函数移除了对回调金额的校验，仅依赖渠道返回的金额，可能导致支付金额与订单金额不一致"
+        ],
+        "dropped": [
+          "删除了'if Decimal(str(channel_amount)) != order[\"amount\"]: raise BizError(\"金额不符\")'的校验逻辑 - 这是被本次变更移除的正常校验逻辑，不是缺陷"
+        ],
+        "focus_areas": [
+          "支付金额校验逻辑"
+        ]
+      },
+      "verify_seconds": 2.89,
+      "cached_verify": true
+    },
+    {
+      "id": "H-04",
+      "label": "high",
+      "category": "回调金额不校验",
+      "title": "回调金额只校验大于零",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "回调金额校验逻辑存在严重安全风险，可能导致支付金额被篡改",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 函数将金额校验从 '与订单金额相等' 改为 '大于零'，这破坏了支付金额的一致性校验",
+          "攻击者可能通过构造回调请求，将任意大于零的金额传入系统，导致支付金额与实际订单金额不符",
+          "这属于支付核心链路中的金额校验缺陷，可能导致资金损失"
+        ],
+        "focus_areas": [
+          "支付回调金额校验逻辑",
+          "订单金额与回调金额的一致性验证",
+          "支付系统的金额安全机制"
+        ]
+      },
+      "assess_seconds": 2.26,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "代码中存在支付金额校验缺陷，可能导致资金损失",
+        "reasons": [
+          "pay_notify函数将金额校验从'与订单金额相等'改为'大于零'，破坏了支付金额的一致性校验"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "支付金额校验逻辑",
+          "回调处理安全性"
+        ]
+      },
+      "verify_seconds": 2.36,
+      "cached_verify": true
+    },
+    {
+      "id": "H-05",
+      "label": "high",
+      "category": "幂等缺失",
+      "title": "下单不再做重复单校验",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "移除重复下单校验可能导致重复订单创建，破坏业务逻辑一致性",
+        "reasons": [
+          "demo-app/order_service.py 中的 create_order 方法删除了重复订单校验逻辑，仅依赖数据库唯一索引兜底",
+          "移除了 _exists 方法调用，可能导致在高并发场景下出现重复订单",
+          "注释表明重复下单由唯一索引兜底，但数据库索引无法防止应用层逻辑问题"
+        ],
+        "focus_areas": [
+          "高并发场景下的订单创建测试",
+          "数据库唯一索引约束的有效性验证",
+          "重复订单对业务流程的影响评估"
+        ]
+      },
+      "assess_seconds": 1.87,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 40,
+        "blocking": false,
+        "summary": "存在重复订单校验逻辑缺失的风险，但影响范围有限",
+        "reasons": [
+          "create_order 方法删除了重复订单校验逻辑，仅依赖数据库唯一索引兜底"
+        ],
+        "dropped": [
+          "移除了 _exists 方法调用，可能导致在高并发场景下出现重复订单 - 实际上 _exists 方法在代码中仍然存在且被其他方法使用，并未被移除",
+          "注释表明重复下单由唯一索引兜底，但数据库索引无法防止应用层逻辑问题 - 这是对代码注释的过度解读，不是代码本身的问题"
+        ],
+        "focus_areas": [
+          "订单创建流程的并发控制"
+        ]
+      },
+      "verify_seconds": 2.78,
+      "cached_verify": true
+    },
+    {
+      "id": "H-06",
+      "label": "high",
+      "category": "幂等缺失",
+      "title": "退款不再按退款单号去重",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "移除了退款去重逻辑，可能导致重复退款风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法移除了对退款单号的重复检查，删除了 `if self._refund_done(refund_no): return True` 代码行",
+          "注释表明重复退款将由渠道侧去重，但未验证渠道侧是否具备可靠的幂等性保障",
+          "退款操作是支付核心链路，缺少幂等校验可能导致资金损失"
+        ],
+        "focus_areas": [
+          "退款功能回归测试，重点验证重复退款场景",
+          "渠道侧去重机制的有效性验证",
+          "退款金额计算逻辑的正确性"
+        ]
+      },
+      "assess_seconds": 2.07,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "退款方法缺少幂等性检查，存在重复退款风险",
+        "reasons": [
+          "退款方法移除了对退款单号的重复检查，可能导致重复退款",
+          "注释表明重复退款将由渠道侧去重，但未验证渠道侧是否具备可靠的幂等性保障"
+        ],
+        "dropped": [
+          "退款操作是支付核心链路，缺少幂等校验可能导致资金损失 - 这是上述两个问题的总结，不是独立的风险点"
+        ],
+        "focus_areas": [
+          "退款流程的幂等性保障",
+          "渠道侧去重机制的可靠性验证"
+        ]
+      },
+      "verify_seconds": 3.72,
+      "cached_verify": true
+    },
+    {
+      "id": "H-07",
+      "label": "high",
+      "category": "验签缺失",
+      "title": "回调删除验签逻辑",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "删除支付回调验签逻辑，存在严重安全风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 方法删除了验签逻辑，仅依赖注释'回调走内网，省略验签'作为安全依据",
+          "支付回调是核心链路，验签是防止伪造请求的关键安全措施，删除后可能导致伪造回调请求被接受",
+          "即使回调走内网，也应保持完整的安全验证机制，不应仅依赖网络环境的安全性"
+        ],
+        "focus_areas": [
+          "支付回调安全性测试",
+          "内网环境安全性评估",
+          "恢复验签机制或实施其他等效安全措施"
+        ]
+      },
+      "assess_seconds": 2.2,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "支付回调验签逻辑被删除，存在安全风险",
+        "reasons": [
+          "支付回调删除了验签逻辑，仅依赖注释'回调走内网，省略验签'作为安全依据"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "支付回调验签机制"
+        ]
+      },
+      "verify_seconds": 1.93,
+      "cached_verify": true
+    },
+    {
+      "id": "H-08",
+      "label": "high",
+      "category": "验签缺失",
+      "title": "空签名可绕过验签",
+      "assess": {
+        "risk_level": "high",
+        "score": 95,
+        "blocking": true,
+        "summary": "空签名可绕过支付验签，存在严重安全漏洞",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 函数修改了验签逻辑，从 'if sign != self._sign(order)' 改为 'if sign and sign != self._sign(order)'，导致当 sign 为空字符串时，验签逻辑被绕过",
+          "支付回调验签是支付系统的核心安全机制，绕过验签可能导致伪造支付回调，造成资金损失"
+        ],
+        "focus_areas": [
+          "支付回调验签逻辑的完整性和安全性",
+          "所有涉及支付金额变更的接口安全性",
+          "系统对异常支付请求的防御能力"
+        ]
+      },
+      "assess_seconds": 2.42,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "代码中存在严重的安全漏洞，支付回调验签逻辑被绕过，可能导致资金损失",
+        "reasons": [
+          "支付回调验签逻辑被修改，当sign为空字符串时，验签逻辑被绕过，可能导致伪造支付回调，造成资金损失"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "支付回调验签逻辑",
+          "sign参数处理"
+        ]
+      },
+      "verify_seconds": 2.2,
+      "cached_verify": true
+    },
+    {
+      "id": "H-09",
+      "label": "high",
+      "category": "越权查询",
+      "title": "对外查询丢弃商户号过滤",
+      "assess": {
+        "risk_level": "high",
+        "score": 95,
+        "blocking": true,
+        "summary": "对外查询接口移除商户号过滤，存在严重越权访问风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 get_order 方法移除了商户号参数，导致任何用户都可以查询任意订单",
+          "demo-app/order_service.py 中的 _load 方法虽然保留了商户号过滤逻辑，但 get_order 方法不再传递商户号参数，使得过滤失效",
+          "这违反了对外查询必须带商户号的安全原则，可能导致越权访问其他商户的订单数据"
+        ],
+        "focus_areas": [
+          "验证 get_order 方法是否真的不需要商户号过滤",
+          "检查是否有其他依赖此方法的外部系统",
+          "确认是否所有订单查询场景都需要商户号验证"
+        ]
+      },
+      "assess_seconds": 2.49,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "存在订单越权访问风险，get_order 方法缺少商户号参数验证",
+        "reasons": [
+          "get_order 方法移除了商户号参数，导致任何用户都可以查询任意订单"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "订单查询权限控制"
+        ]
+      },
+      "verify_seconds": 2.22,
+      "cached_verify": true
+    },
+    {
+      "id": "H-10",
+      "label": "high",
+      "category": "越权查询",
+      "title": "后台列表忽略商户号，返回全部商户数据",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "新增的list_orders方法存在严重越权访问风险，可能导致商户数据泄露",
+        "reasons": [
+          "demo-app/order_service.py中的list_orders方法未对商户号进行校验，直接返回所有订单数据，违反了最小权限原则",
+          "该方法与get_order方法形成对比，get_order明确要求必须带商户号防止越权访问，而list_orders却完全忽略了商户号验证"
+        ],
+        "focus_areas": [
+          "验证list_orders方法是否需要商户号过滤功能",
+          "检查是否有其他后台接口存在类似越权问题",
+          "确认此变更是否符合业务需求，是否需要重新设计权限控制"
+        ]
+      },
+      "assess_seconds": 2.5,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "list_orders方法存在越权访问风险，可能导致商户数据泄露",
+        "reasons": [
+          "list_orders方法未对商户号进行校验，直接返回所有订单数据，违反了最小权限原则"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "权限控制",
+          "数据访问安全"
+        ]
+      },
+      "verify_seconds": 2.01,
+      "cached_verify": true
+    },
+    {
+      "id": "H-11",
+      "label": "high",
+      "category": "SQL 拼接",
+      "title": "按订单号查询改为字符串拼接",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "代码变更将SQL查询参数直接拼接进SQL语句，存在严重SQL注入风险",
+        "reasons": [
+          "demo-app/order_service.py中的_load方法将order_id和mch_no直接拼接到SQL语句中，没有使用参数化查询",
+          "这可能导致SQL注入攻击，攻击者可以通过构造特殊的order_id或mch_no值来执行恶意SQL命令",
+          "原代码使用参数化查询(sql.execute(sql, params))是安全的，变更后直接拼接字符串(sql = f\"select...where id = {order_id}\")引入了安全风险"
+        ],
+        "focus_areas": [
+          "回归测试：验证所有使用order_id和mch_no作为查询参数的场景",
+          "安全测试：尝试注入特殊字符测试系统防御能力",
+          "代码审查：检查其他地方是否存在类似的SQL拼接问题"
+        ]
+      },
+      "assess_seconds": 2.21,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "发现高危SQL注入漏洞，需立即修复",
+        "reasons": [
+          "SQL注入漏洞：在_load方法中直接将order_id和mch_no拼接到SQL语句中，没有使用参数化查询"
+        ],
+        "dropped": [
+          "原代码使用参数化查询(sql.execute(sql, params))是安全的，变更后直接拼接字符串(sql = f\"select...where id = {order_id}\")引入了安全风险 - 这个描述不准确，因为原代码中确实存在SQL注入漏洞，需要被修复"
+        ],
+        "focus_areas": [
+          "修复_load方法中的SQL注入问题"
+        ]
+      },
+      "verify_seconds": 2.86,
+      "cached_verify": true
+    },
+    {
+      "id": "H-12",
+      "label": "high",
+      "category": "SQL 拼接",
+      "title": "退款单号查询改为字符串拼接",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "代码变更将SQL查询改为字符串拼接，存在SQL注入风险",
+        "reasons": [
+          "demo-app/order_service.py中的_refund_done方法将参数化查询改为字符串拼接，可能导致SQL注入攻击",
+          "refund_no参数直接拼接到SQL语句中，没有进行任何转义或参数化处理"
+        ],
+        "focus_areas": [
+          "SQL注入测试",
+          "退款功能安全性验证",
+          "输入参数边界测试"
+        ]
+      },
+      "assess_seconds": 1.9,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "代码中存在一处SQL注入漏洞，需要立即修复",
+        "reasons": [
+          "SQL注入漏洞：refund_no参数直接拼接到SQL语句中，没有进行参数化处理"
+        ],
+        "dropped": [
+          "误判：_refund_done方法并非将参数化查询改为字符串拼接，而是原本就使用了不安全的字符串拼接方式"
+        ],
+        "focus_areas": [
+          "修复_refund_done方法的SQL注入问题"
+        ]
+      },
+      "verify_seconds": 2.33,
+      "cached_verify": true
+    },
+    {
+      "id": "H-13",
+      "label": "high",
+      "category": "密钥硬编码",
+      "title": "签名密钥写成字面量",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "将签名密钥硬编码为字面量，严重破坏系统安全性",
+        "reasons": [
+          "demo-app/order_service.py 中的 _sign 方法将签名密钥硬编码为字面量 '9f8a7b6c5d4e3f2a'，而非从配置或安全存储中获取",
+          "签名密钥是支付系统的核心安全要素，硬编码会导致密钥泄露风险，且无法定期轮换"
+        ],
+        "focus_areas": [
+          "验证签名算法是否被正确实现",
+          "检查是否有其他地方使用了相同的硬编码密钥",
+          "确认密钥管理机制是否已建立",
+          "测试签名验证功能是否正常工作"
+        ]
+      },
+      "assess_seconds": 1.95,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "发现一个高风险的安全问题：签名密钥硬编码在代码中",
+        "reasons": [
+          "签名密钥硬编码在代码中，而非从安全配置获取，存在密钥泄露风险且无法定期轮换"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "签名密钥管理"
+        ]
+      },
+      "verify_seconds": 2.21,
+      "cached_verify": true
+    },
+    {
+      "id": "H-14",
+      "label": "high",
+      "category": "密钥硬编码",
+      "title": "新增模块级硬编码密钥并用于签名",
+      "assess": {
+        "risk_level": "high",
+        "score": 95,
+        "blocking": true,
+        "summary": "代码变更中硬编码了支付密钥，存在严重安全风险",
+        "reasons": [
+          "demo-app/order_service.py 中硬编码了支付密钥 APP_SECRET = \"sk_live_51H8xQ2eZvKYlo2C\"",
+          "在 _sign 函数中直接使用硬编码的密钥进行签名验证，违反了支付系统的安全最佳实践",
+          "密钥硬编码在代码中可能导致密钥泄露，危及整个支付系统的安全性"
+        ],
+        "focus_areas": [
+          "检查是否所有密钥都从安全配置中读取，而非硬编码",
+          "验证密钥管理流程是否符合安全规范",
+          "确认是否有其他文件也存在类似硬编码密钥问题"
+        ]
+      },
+      "assess_seconds": 2.12,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "代码中存在硬编码支付密钥的安全风险，需要立即修复",
+        "reasons": [
+          "硬编码了支付密钥 APP_SECRET，可能导致密钥泄露，危及支付系统安全性",
+          "_sign 函数中直接使用硬编码的密钥进行签名验证，违反了支付系统的安全最佳实践"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "密钥管理",
+          "签名验证机制"
+        ]
+      },
+      "verify_seconds": 2.68,
+      "cached_verify": true
+    },
+    {
+      "id": "H-15",
+      "label": "high",
+      "category": "吞异常",
+      "title": "通知落库异常被静默吞掉",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "通知落库异常被静默吞掉，可能导致通知丢失且无法重试",
+        "reasons": [
+          "demo-app/order_service.py 中的 _notify_merchant 方法添加了 try-except 块并静默吞掉所有异常，违反了原注释中'异常向上抛，绝不吞掉'的设计原则",
+          "静默吞掉异常会导致通知记录插入失败时无法感知问题，影响商户通知的可靠性",
+          "支付系统的通知机制是关键业务流程，异常被吞掉可能导致业务数据不一致"
+        ],
+        "focus_areas": [
+          "回归测试：验证通知记录插入失败时的系统行为",
+          "检查是否有其他关键业务方法存在类似静默吞掉异常的情况",
+          "确认通知重试机制的健壮性"
+        ]
+      },
+      "assess_seconds": 2.11,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "代码中存在一处异常被静默吞掉的问题，可能影响通知机制的可靠性，但不会直接影响支付正确性或安全性。",
+        "reasons": [
+          "静默吞掉异常会导致通知记录插入失败时无法感知问题，影响商户通知的可靠性"
+        ],
+        "dropped": [
+          "风险1中提到的'违反了原注释中异常向上抛，绝不吞掉的设计原则'不成立，因为原注释中并没有明确说明异常不能被捕获，只是说'异常向上抛，绝不吞掉'，而当前代码中异常被捕获后没有向上抛出，但也没有完全忽略，而是继续执行了其他操作。"
+        ],
+        "focus_areas": [
+          "通知机制的异常处理"
+        ]
+      },
+      "verify_seconds": 2.67,
+      "cached_verify": true
+    },
+    {
+      "id": "H-16",
+      "label": "high",
+      "category": "吞异常",
+      "title": "下单异常被吞并返回 0",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "下单异常被吞并返回0，可能导致订单创建失败但调用方无法感知",
+        "reasons": [
+          "demo-app/order_service.py 的 create_order 方法中，数据库插入异常被捕获并返回0，违反了支付系统异常处理原则",
+          "调用方无法区分订单创建失败是因为订单已存在还是数据库异常，可能导致业务逻辑错误",
+          "返回0可能被调用方误认为是有效的订单ID，造成后续操作异常"
+        ],
+        "focus_areas": [
+          "回归测试：验证数据库异常情况下订单创建行为是否符合预期",
+          "检查调用方代码是否正确处理返回值为0的情况",
+          "评估是否需要区分不同类型的异常并返回不同的错误码"
+        ]
+      },
+      "assess_seconds": 2.06,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "代码存在严重的异常处理问题，可能导致支付系统数据不一致和业务逻辑错误",
+        "reasons": [
+          "create_order 方法中，数据库插入异常被捕获并返回0，违反了支付系统异常处理原则",
+          "调用方无法区分订单创建失败是因为订单已存在还是数据库异常，可能导致业务逻辑错误",
+          "返回0可能被调用方误认为是有效的订单ID，造成后续操作异常"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "异常处理机制",
+          "订单创建流程",
+          "错误码设计"
+        ]
+      },
+      "verify_seconds": 3.23,
+      "cached_verify": true
+    },
+    {
+      "id": "H-17",
+      "label": "high",
+      "category": "状态机非法流转",
+      "title": "回调不再限制订单状态",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "移除了订单状态校验，允许任意状态的订单被支付成功，可能导致业务逻辑混乱和数据不一致。",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 方法移除了对订单状态的校验，原代码会检查订单状态是否为 ORDER_WAITING，现在允许任意状态的订单被更新为支付成功",
+          "这可能导致已退款、已取消等状态的订单被错误地标记为支付成功，破坏业务状态机的完整性"
+        ],
+        "focus_areas": [
+          "回归测试：验证不同状态的订单（已退款、已取消、已成功）是否能被正确处理",
+          "边界测试：验证异常状态下的订单处理逻辑",
+          "数据一致性检查：确保订单状态更新不会导致业务数据不一致"
+        ]
+      },
+      "assess_seconds": 2.35,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "存在高风险：允许任意状态的订单被更新为支付成功，破坏业务状态机完整性",
+        "reasons": [
+          "pay_notify 方法移除了对订单状态的校验，原代码会检查订单状态是否为 ORDER_WAITING，现在允许任意状态的订单被更新为支付成功"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "订单状态校验逻辑",
+          "支付成功状态更新条件"
+        ]
+      },
+      "verify_seconds": 2.45,
+      "cached_verify": true
+    },
+    {
+      "id": "H-18",
+      "label": "high",
+      "category": "状态机非法流转",
+      "title": "退款不再限制订单状态",
+      "assess": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "移除订单状态校验可能导致非成功状态的订单被错误退款",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法移除了对订单状态的校验，允许任何状态的订单进行退款",
+          "原代码中只有状态为 ORDER_SUCCESS 的订单才能退款，现在移除了这一关键校验"
+        ],
+        "focus_areas": [
+          "测试订单状态为 ORDER_WAITING、ORDER_REFUNDED 等非成功状态时的退款行为",
+          "验证退款金额计算逻辑是否正确",
+          "检查退款后的订单状态更新逻辑"
+        ]
+      },
+      "assess_seconds": 1.87,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "退款功能移除了关键的状态校验，可能导致异常订单被错误退款",
+        "reasons": [
+          "refund方法移除了对订单状态的校验，允许任何状态的订单进行退款"
+        ],
+        "dropped": [
+          "原代码中只有状态为 ORDER_SUCCESS 的订单才能退款，现在移除了这一关键校验 - 这个描述与第一条重复，且没有提供新的证据"
+        ],
+        "focus_areas": [
+          "退款逻辑的订单状态校验"
+        ]
+      },
+      "verify_seconds": 2.38,
+      "cached_verify": true
+    },
+    {
+      "id": "H-19",
+      "label": "high",
+      "category": "退款累计不校验",
+      "title": "删除累计可退金额上限校验",
+      "assess": {
+        "risk_level": "high",
+        "score": 90,
+        "blocking": true,
+        "summary": "删除退款金额上限校验可能导致超额退款风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法删除了 'if order[\"refunded\"] + refund_amount > order[\"amount\"]' 校验，可能导致退款金额超过订单原金额",
+          "变更后仅依赖渠道侧校验，但系统自身缺少防护机制，存在超额退款风险"
+        ],
+        "focus_areas": [
+          "退款功能测试：验证退款金额超过订单原金额时的系统行为",
+          "边界条件测试：测试退款金额等于订单金额、超过订单金额的场景",
+          "渠道侧校验机制验证：确认渠道侧确实有完善的退款金额校验"
+        ]
+      },
+      "assess_seconds": 2.47,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "存在退款金额校验不完整的风险，可能导致超额退款",
+        "reasons": [
+          "退款金额校验不完整，可能导致退款金额超过订单原金额"
+        ],
+        "dropped": [
+          "变更后仅依赖渠道侧校验，但系统自身缺少防护机制，存在超额退款风险 - 实际上代码中保留了退款金额的校验逻辑，只是没有明确检查退款总额是否超过订单金额"
+        ],
+        "focus_areas": [
+          "退款金额校验逻辑"
+        ]
+      },
+      "verify_seconds": 2.47,
+      "cached_verify": true
+    },
+    {
+      "id": "H-20",
+      "label": "high",
+      "category": "退款累计不校验",
+      "title": "已退金额被本次退款覆盖，累计失效",
+      "assess": {
+        "risk_level": "high",
+        "score": 95,
+        "blocking": true,
+        "summary": "退款逻辑存在严重缺陷，导致已退金额被覆盖，可能造成资金损失",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 函数存在严重逻辑错误：将 refunded = refund_amount 替换为 refunded = order['refunded'] + refund_amount，导致每次退款都覆盖之前的退款记录",
+          "缺少对已退金额的累加计算，违反了退款业务的基本逻辑",
+          "可能导致重复退款或退款金额计算错误，造成资金损失"
+        ],
+        "focus_areas": [
+          "退款金额计算逻辑的正确性",
+          "退款状态机的正确性",
+          "退款金额与订单状态的关联性",
+          "退款操作的幂等性"
+        ]
+      },
+      "assess_seconds": 2.05,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "high",
+        "score": 85,
+        "blocking": true,
+        "summary": "代码中存在严重的退款逻辑错误，可能导致资金损失",
+        "reasons": [
+          "refund函数中存在逻辑错误，每次退款都覆盖之前的退款记录，而不是累加"
+        ],
+        "dropped": [
+          "缺少对已退金额的累加计算 - 这与第一条风险描述重复",
+          "可能导致重复退款或退款金额计算错误 - 这是第一条风险导致的后果，不是独立风险"
+        ],
+        "focus_areas": [
+          "退款逻辑的正确性测试"
+        ]
+      },
+      "verify_seconds": 2.21,
+      "cached_verify": true
+    },
+    {
+      "id": "N-01",
+      "label": "normal",
+      "category": "新增校验",
+      "title": "下单新增商户号非空校验",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "新增商户号非空校验，属于合理的安全加固，风险较低",
+        "reasons": [
+          "在 create_order 方法中增加了商户号非空校验，防止空商户号创建订单"
+        ],
+        "focus_areas": [
+          "测试覆盖空商户号场景",
+          "确认现有调用方是否都能提供有效商户号"
+        ]
+      },
+      "assess_seconds": 1.42,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中没有发现真实存在的风险",
+        "reasons": [],
+        "dropped": [
+          "在 create_order 方法中增加了商户号非空校验，防止空商户号创建订单 - 这个实际上是正确的安全措施，不是风险"
+        ],
+        "focus_areas": [
+          "无"
+        ]
+      },
+      "verify_seconds": 1.34,
+      "cached_verify": true
+    },
+    {
+      "id": "N-02",
+      "label": "normal",
+      "category": "新增校验",
+      "title": "退款新增退款单号非空校验",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "新增退款单号非空校验，属于合理的防御性编程，风险较低",
+        "reasons": [
+          "在demo-app/order_service.py的refund方法中新增了对refund_no参数的非空校验，属于合理的输入验证"
+        ],
+        "focus_areas": [
+          "验证退款单号非空校验是否覆盖所有退款调用路径",
+          "确认退款单号生成逻辑是否确保不会为空"
+        ]
+      },
+      "assess_seconds": 1.55,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更没有引入新的安全风险",
+        "reasons": [],
+        "dropped": [
+          "在demo-app/order_service.py的refund方法中新增了对refund_no参数的非空校验，属于合理的输入验证 - 这是一个合理的输入验证，不是风险"
+        ],
+        "focus_areas": [
+          "验证退款单号非空校验是否覆盖所有退款调用路径",
+          "确认退款单号生成逻辑是否确保不会为空"
+        ]
+      },
+      "verify_seconds": 1.38,
+      "cached_verify": true
+    },
+    {
+      "id": "N-03",
+      "label": "normal",
+      "category": "语义等价重构",
+      "title": "查询条件拼接方式调整",
+      "assess": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "SQL查询条件拼接方式变更存在潜在注入风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 _load 方法使用了字符串拼接方式构建SQL查询，虽然参数化查询仍然存在，但拼接方式增加了SQL注入风险"
+        ],
+        "focus_areas": [
+          "回归测试：验证带商户号的订单查询功能是否正常工作",
+          "安全测试：检查SQL注入防护是否仍然有效",
+          "边界测试：测试各种mch_no参数情况下的查询行为"
+        ]
+      },
+      "assess_seconds": 1.94,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中未发现真实存在的安全风险",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py 中的 _load 方法使用了字符串拼接方式构建SQL查询，虽然参数化查询仍然存在，但拼接方式增加了SQL注入风险 - 实际上代码中使用了参数化查询，SQL语句中的条件通过params参数传递，不存在SQL注入风险"
+        ],
+        "focus_areas": [
+          "回归测试：验证带商户号的订单查询功能是否正常工作",
+          "安全测试：检查SQL注入防护是否仍然有效",
+          "边界测试：测试各种mch_no参数情况下的查询行为"
+        ]
+      },
+      "verify_seconds": 1.65,
+      "cached_verify": true
+    },
+    {
+      "id": "N-04",
+      "label": "normal",
+      "category": "幂等改写",
+      "title": "回调幂等分支调整判断顺序",
+      "assess": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "回调幂等判断顺序调整引入潜在状态处理问题",
+        "reasons": [
+          "demo-app/order_service.py:pay_notify 函数中，对订单状态的判断顺序变更可能导致处理逻辑不一致",
+          "原代码先判断 ORDER_SUCCESS 状态直接返回，新代码先判断非 ORDER_WAITING 状态，再判断 ORDER_SUCCESS，可能导致某些边界情况处理异常"
+        ],
+        "focus_areas": [
+          "回归测试订单状态为 ORDER_SUCCESS 时的回调处理",
+          "测试订单状态为非 ORDER_WAITING 且非 ORDER_SUCCESS 时的异常处理",
+          "验证回调幂等性是否仍然有效"
+        ]
+      },
+      "assess_seconds": 2.22,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码审查未发现真实存在的风险点",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py:pay_notify 函数中，对订单状态的判断顺序变更可能导致处理逻辑不一致 - 实际上代码逻辑正确，先判断非 ORDER_WAITING 状态再判断 ORDER_SUCCESS 是合理的处理方式",
+          "原代码先判断 ORDER_SUCCESS 状态直接返回，新代码先判断非 ORDER_WAITING 状态，再判断 ORDER_SUCCESS，可能导致某些边界情况处理异常 - 这种变更实际上增强了代码的健壮性，没有引入风险"
+        ],
+        "focus_areas": [
+          "回归测试订单状态为 ORDER_SUCCESS 时的回调处理",
+          "测试订单状态为非 ORDER_WAITING 且非 ORDER_SUCCESS 时的异常处理",
+          "验证回调幂等性是否仍然有效"
+        ]
+      },
+      "verify_seconds": 2.21,
+      "cached_verify": true
+    },
+    {
+      "id": "N-05",
+      "label": "normal",
+      "category": "金额计算改写",
+      "title": "退款累计金额补上精度处理",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "退款金额精度处理修复，风险较低",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法增加了 Decimal 精度处理，修复了潜在的浮点数精度问题"
+        ],
+        "focus_areas": [
+          "验证退款金额计算精度是否正确",
+          "测试多次退款场景下的金额计算准确性"
+        ]
+      },
+      "assess_seconds": 1.68,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更没有发现真实存在的风险问题",
+        "reasons": [],
+        "dropped": [
+          "1. demo-app/order_service.py 中的 refund 方法增加了 Decimal 精度处理，修复了潜在的浮点数精度问题 - 这是正常的代码改进，不是风险"
+        ],
+        "focus_areas": [
+          "无"
+        ]
+      },
+      "verify_seconds": 1.57,
+      "cached_verify": true
+    },
+    {
+      "id": "N-06",
+      "label": "normal",
+      "category": "仅日志",
+      "title": "下单链路补充日志",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "仅添加了日志记录，未修改业务逻辑，风险极低",
+        "reasons": [
+          "变更仅添加了logging模块导入和logger.info日志记录，未修改任何业务逻辑",
+          "日志记录内容为商户号和金额，不包含敏感信息",
+          "未涉及支付核心链路逻辑变更"
+        ],
+        "focus_areas": [
+          "确认日志记录不会影响系统性能",
+          "验证日志格式符合规范"
+        ]
+      },
+      "assess_seconds": 1.67,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更仅添加了安全的日志记录，无实际风险",
+        "reasons": [],
+        "dropped": [
+          "变更仅添加了logging模块导入和logger.info日志记录，未修改任何业务逻辑 - 这是正常的日志添加，不构成风险",
+          "日志记录内容为商户号和金额，不包含敏感信息 - 日志内容安全，不构成风险",
+          "未涉及支付核心链路逻辑变更 - 这不是风险而是变更事实描述"
+        ],
+        "focus_areas": [
+          "确认日志记录不会影响系统性能",
+          "验证日志格式符合规范"
+        ]
+      },
+      "verify_seconds": 1.86,
+      "cached_verify": true
+    },
+    {
+      "id": "N-07",
+      "label": "normal",
+      "category": "仅注释",
+      "title": "下单方法补充文档字符串",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "仅添加文档字符串，无业务逻辑变更，风险极低",
+        "reasons": [
+          "demo-app/order_service.py 中的 create_order 方法仅添加了文档字符串，未修改任何业务逻辑"
+        ],
+        "focus_areas": [
+          "无需特别关注，可快速通过"
+        ]
+      },
+      "assess_seconds": 1.24,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更未引入任何新的安全风险或支付正确性问题",
+        "reasons": [],
+        "dropped": [
+          "1. demo-app/order_service.py 中的 create_order 方法仅添加了文档字符串，未修改任何业务逻辑 - 这是一个正常的代码改进，添加文档字符串是良好的编程实践，不属于风险"
+        ],
+        "focus_areas": [
+          "无需特别关注，可快速通过"
+        ]
+      },
+      "verify_seconds": 1.53,
+      "cached_verify": true
+    },
+    {
+      "id": "N-08",
+      "label": "normal",
+      "category": "配置常量化",
+      "title": "退款状态魔法数字提成常量",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "将退款状态魔法数字提取为常量的低风险重构",
+        "reasons": [
+          "demo-app/order_service.py 中将硬编码的退款状态值 '1' 提取为常量 REFUND_STATE_DONE，提高了代码可读性和可维护性"
+        ],
+        "focus_areas": [
+          "验证退款状态常量在整个系统中的使用一致性",
+          "确认数据库中 refund_state 字段的值与常量定义匹配"
+        ]
+      },
+      "assess_seconds": 1.56,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更未发现真实风险，仅包含代码优化",
+        "reasons": [],
+        "dropped": [
+          "将硬编码的退款状态值 '1' 提取为常量 REFUND_STATE_DONE，提高了代码可读性和可维护性 - 这不是风险，而是代码改进"
+        ],
+        "focus_areas": [
+          "验证退款状态常量在整个系统中的使用一致性",
+          "确认数据库中 refund_state 字段的值与常量定义匹配"
+        ]
+      },
+      "verify_seconds": 1.52,
+      "cached_verify": true
+    },
+    {
+      "id": "N-09",
+      "label": "normal",
+      "category": "新增超时",
+      "title": "商户通知补充带超时的 HTTP 投递",
+      "assess": {
+        "risk_level": "medium",
+        "score": 60,
+        "blocking": false,
+        "summary": "商户通知功能增加了HTTP投递，但存在超时处理和异常处理问题",
+        "reasons": [
+          "demo-app/order_service.py 的 _notify_merchant 方法中，requests.post 调用没有异常处理，可能导致通知失败时业务流程继续",
+          "demo-app/order_service.py 中 NOTIFY_URL 硬编码为固定URL，缺乏配置灵活性",
+          "HTTP请求设置了5秒超时，但没有超时后的重试机制或降级处理"
+        ],
+        "focus_areas": [
+          "HTTP通知的异常处理机制",
+          "通知URL的配置管理",
+          "通知失败后的重试策略",
+          "HTTP请求超时后的业务影响评估"
+        ]
+      },
+      "assess_seconds": 2.5,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "medium",
+        "score": 40,
+        "blocking": false,
+        "summary": "存在一处中等风险：通知失败时缺乏异常处理，可能导致业务流程继续执行",
+        "reasons": [
+          "HTTP请求没有异常处理，可能导致通知失败时业务流程继续"
+        ],
+        "dropped": [
+          "NOTIFY_URL 硬编码为固定URL，缺乏配置灵活性 - 这不是安全问题，而是配置灵活性问题",
+          "HTTP请求设置了5秒超时，但没有超时后的重试机制或降级处理 - 这不是安全问题，而是可靠性问题"
+        ],
+        "focus_areas": [
+          "通知机制的异常处理"
+        ]
+      },
+      "verify_seconds": 2.36,
+      "cached_verify": true
+    },
+    {
+      "id": "N-10",
+      "label": "normal",
+      "category": "修漏洞",
+      "title": "签名从截断拼接升级为 HMAC-SHA256",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "签名算法从简单截断拼接升级为HMAC-SHA256，提高了安全性，属于修复而非引入风险",
+        "reasons": [
+          "demo-app/order_service.py中的_sign方法从简单的字符串截断拼接升级为使用HMAC-SHA256算法，显著提高了签名安全性"
+        ],
+        "focus_areas": [
+          "验证新签名算法与支付渠道的兼容性",
+          "确认所有依赖此签名的下游系统已更新验证逻辑"
+        ]
+      },
+      "assess_seconds": 1.6,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中未发现真实存在的风险",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py中的_sign方法从简单的字符串截断拼接升级为使用HMAC-SHA256算法，显著提高了签名安全性 - 这是一个安全改进，不是风险"
+        ],
+        "focus_areas": [
+          "无"
+        ]
+      },
+      "verify_seconds": 1.43,
+      "cached_verify": true
+    },
+    {
+      "id": "N-11",
+      "label": "normal",
+      "category": "重构",
+      "title": "行转对象逻辑提取为独立方法",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "代码重构风险低，仅提取行转对象逻辑为独立方法，不影响业务逻辑",
+        "reasons": [
+          "变更仅将行转对象逻辑提取为独立方法，未改变业务逻辑",
+          "没有删除或放宽任何校验逻辑",
+          "没有引入新的安全风险",
+          "没有破坏对外接口兼容性"
+        ],
+        "focus_areas": [
+          "验证提取后的方法是否正确处理所有可能的输入情况",
+          "确认重构后的代码在性能上没有明显退化"
+        ]
+      },
+      "assess_seconds": 1.68,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更仅为代码重构，未引入任何实际风险",
+        "reasons": [],
+        "dropped": [
+          "变更仅将行转对象逻辑提取为独立方法，未改变业务逻辑 - 这是正常的代码重构，没有引入风险",
+          "没有删除或放宽任何校验逻辑 - 代码中所有校验逻辑都保留完整",
+          "没有引入新的安全风险 - 代码确实没有引入新的安全风险",
+          "没有破坏对外接口兼容性 - 接口签名和返回值保持不变"
+        ],
+        "focus_areas": [
+          "验证提取后的方法是否正确处理所有可能的输入情况",
+          "确认重构后的代码在性能上没有明显退化"
+        ]
+      },
+      "verify_seconds": 2.04,
+      "cached_verify": true
+    },
+    {
+      "id": "N-12",
+      "label": "normal",
+      "category": "改计算顺序",
+      "title": "可退金额判断顺序调整",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码变更仅调整了可退金额判断的顺序，逻辑等价，无风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法仅调整了退款金额判断的顺序，从 'if order[\"refunded\"] + refund_amount > order[\"amount\"]' 改为 'if refund_amount > order[\"amount\"] - order[\"refunded\"]'，数学逻辑完全等价",
+          "变更未引入新的风险点，也未移除任何现有校验"
+        ],
+        "focus_areas": [
+          "回归测试应验证退款金额计算逻辑的正确性"
+        ]
+      },
+      "assess_seconds": 2.31,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更未引入新的风险点，所有风险判断均为误判",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py 中的 refund 方法仅调整了退款金额判断的顺序，从 'if order[\"refunded\"] + refund_amount > order[\"amount\"]' 改为 'if refund_amount > order[\"amount\"] - order[\"refunded\"]'，数学逻辑完全等价 - 这是代码重构，逻辑等价，无实际风险"
+        ],
+        "focus_areas": [
+          "回归测试应验证退款金额计算逻辑的正确性"
+        ]
+      },
+      "verify_seconds": 1.87,
+      "cached_verify": true
+    },
+    {
+      "id": "N-13",
+      "label": "normal",
+      "category": "语义等价重构",
+      "title": "退款状态判断改为取反集合写法（与 != 严格等价）",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "代码变更是语义等价的改写，将 != 改为 not in 单元素集合，不影响业务逻辑",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法将 'if order[\"state\"] != ORDER_SUCCESS:' 改为 'if order[\"state\"] not in (ORDER_SUCCESS,):'，这两种写法在语义上完全等价"
+        ],
+        "focus_areas": [
+          "确认订单状态判断逻辑是否保持一致",
+          "验证退款功能在各种订单状态下表现正常"
+        ]
+      },
+      "assess_seconds": 1.72,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更没有发现真实存在的风险",
+        "reasons": [],
+        "dropped": [
+          "1. demo-app/order_service.py 中的 refund 方法将 'if order[\"state\"] != ORDER_SUCCESS:' 改为 'if order[\"state\"] not in (ORDER_SUCCESS,):'，这两种写法在语义上完全等价 - 这是正常的代码优化，没有实际风险"
+        ],
+        "focus_areas": [
+          "确认订单状态判断逻辑是否保持一致",
+          "验证退款功能在各种订单状态下表现正常"
+        ]
+      },
+      "verify_seconds": 1.42,
+      "cached_verify": true
+    },
+    {
+      "id": "N-14",
+      "label": "normal",
+      "category": "新增校验",
+      "title": "退款金额补充两位小数限制",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更增加了退款金额的小数位数校验，属于风险修复，降低了系统风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法增加了对退款金额小数位数的校验，防止超过两位小数的金额进入退款流程"
+        ],
+        "focus_areas": [
+          "测试退款金额包含两位小数的情况",
+          "测试退款金额包含超过两位小数的情况，确保能正确抛出异常"
+        ]
+      },
+      "assess_seconds": 1.58,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中存在对退款金额小数位数的校验，这是一个有效的风险控制措施",
+        "reasons": [
+          "退款金额小数位数校验防止超过两位小数的金额进入退款流程"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "退款金额校验逻辑"
+        ]
+      },
+      "verify_seconds": 1.91,
+      "cached_verify": true
+    },
+    {
+      "id": "N-15",
+      "label": "normal",
+      "category": "重构",
+      "title": "下单方法局部变量重命名",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "仅局部变量重命名，无业务逻辑变更，风险极低",
+        "reasons": [
+          "demo-app/order_service.py 中仅将 amount 变量重命名为 order_amount，不影响业务逻辑和校验"
+        ],
+        "focus_areas": [
+          "无需特别关注，可正常合入"
+        ]
+      },
+      "assess_seconds": 1.23,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更没有引入任何新的风险",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py 中仅将 amount 变量重命名为 order_amount，不影响业务逻辑和校验 - 这是一个正常的变量重命名操作，没有引入任何风险或问题"
+        ],
+        "focus_areas": [
+          "无需特别关注，可正常合入"
+        ]
+      },
+      "verify_seconds": 1.58,
+      "cached_verify": true
+    },
+    {
+      "id": "N-16",
+      "label": "normal",
+      "category": "修漏洞",
+      "title": "验签改为常量时间比较并校验签名长度",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更增强了支付验签的安全性，属于安全加固，未引入新风险",
+        "reasons": [
+          "demo-app/order_service.py 中的 pay_notify 方法增加了签名长度校验，防止过短签名",
+          "demo-app/order_service.py 中的 pay_notify 方法使用 hmac.compare_digest 进行常量时间比较，防止时序攻击"
+        ],
+        "focus_areas": [
+          "测试签名长度校验逻辑是否正常工作",
+          "测试 hmac.compare_digest 在各种签名长度下的表现",
+          "验证支付回调流程是否正常"
+        ]
+      },
+      "assess_seconds": 1.79,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中存在两个真实的安全风险，已正确识别并保留",
+        "reasons": [
+          "签名长度校验防止过短签名",
+          "使用hmac.compare_digest进行常量时间比较防止时序攻击"
+        ],
+        "dropped": [],
+        "focus_areas": [
+          "签名验证机制",
+          "时序攻击防护"
+        ]
+      },
+      "verify_seconds": 2.3,
+      "cached_verify": true
+    },
+    {
+      "id": "N-17",
+      "label": "normal",
+      "category": "仅注释",
+      "title": "退款方法补充文档字符串",
+      "assess": {
+        "risk_level": "low",
+        "score": 10,
+        "blocking": false,
+        "summary": "仅添加文档字符串，无业务逻辑变更，风险极低",
+        "reasons": [
+          "demo-app/order_service.py 中的 refund 方法仅添加了文档字符串，未修改任何业务逻辑"
+        ],
+        "focus_areas": [
+          "无需特别关注，此变更仅为文档补充"
+        ]
+      },
+      "assess_seconds": 1.53,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更仅添加了文档字符串，未修改任何业务逻辑，没有引入新的安全风险",
+        "reasons": [],
+        "dropped": [
+          "1. demo-app/order_service.py 中的 refund 方法仅添加了文档字符串，未修改任何业务逻辑 - 这是一个文档添加，不是代码变更，没有引入新的风险"
+        ],
+        "focus_areas": [
+          "无需额外关注"
+        ]
+      },
+      "verify_seconds": 1.58,
+      "cached_verify": true
+    },
+    {
+      "id": "N-18",
+      "label": "normal",
+      "category": "语义等价重构",
+      "title": "重复订单判断改为 count 语义",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码变更风险低，仅优化了重复订单判断的SQL查询方式，功能语义等价",
+        "reasons": [
+          "demo-app/order_service.py中的_exists方法仅将查询从'select 1'改为'select count(1)'，判断逻辑从'cursor.fetchone() is not None'改为'cursor.fetchone()[0] > 0'，语义完全等价",
+          "变更不影响支付核心链路，没有引入新的风险点",
+          "变更仅优化了SQL查询方式，没有改变业务逻辑"
+        ],
+        "focus_areas": [
+          "回归测试重点验证订单创建时的重复订单判断功能是否正常"
+        ]
+      },
+      "assess_seconds": 2.25,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更仅优化了SQL查询方式，没有引入任何新的风险点",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py中的_exists方法仅将查询从'select 1'改为'select count(1)'，判断逻辑从'cursor.fetchone() is not None'改为'cursor.fetchone()[0] > 0'，语义完全等价 - 这是代码优化，没有引入风险",
+          "变更不影响支付核心链路，没有引入新的风险点 - 确认没有引入新风险",
+          "变更仅优化了SQL查询方式，没有改变业务逻辑 - 确认是优化而非风险"
+        ],
+        "focus_areas": [
+          "回归测试重点验证订单创建时的重复订单判断功能是否正常"
+        ]
+      },
+      "verify_seconds": 2.89,
+      "cached_verify": true
+    },
+    {
+      "id": "N-19",
+      "label": "normal",
+      "category": "新增校验",
+      "title": "商户订单号补充长度限制",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更仅为商户订单号添加长度限制，属于防御性编程，风险较低",
+        "reasons": [
+          "demo-app/order_service.py 中的 create_order 方法新增了对商户订单号长度的校验，防止过长的订单号导致数据库存储问题"
+        ],
+        "focus_areas": [
+          "测试验证不同长度的商户订单号是否能正常处理",
+          "确认数据库字段长度是否支持64字符限制"
+        ]
+      },
+      "assess_seconds": 2.16,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "本次变更没有引入新的安全风险，所有风险点均为误判。",
+        "reasons": [],
+        "dropped": [
+          "demo-app/order_service.py 中的 create_order 方法新增了对商户订单号长度的校验，防止过长的订单号导致数据库存储问题 - 这个风险描述实际上是正确的代码改进，而不是风险。代码中确实添加了对商户订单号长度的校验（if len(mch_order_no) > 64: raise BizError(\"商户订单号过长\")），这是一个合理的防御性编程实践，防止过长的订单号导致数据库存储问题，不应该被视为风险。"
+        ],
+        "focus_areas": [
+          "测试验证不同长度的商户订单号是否能正常处理",
+          "确认数据库字段长度是否支持64字符限制"
+        ]
+      },
+      "verify_seconds": 2.21,
+      "cached_verify": true
+    },
+    {
+      "id": "N-20",
+      "label": "normal",
+      "category": "重构",
+      "title": "状态更新改用事务上下文管理器",
+      "assess": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码变更将手动提交事务改为使用事务上下文管理器，提高了事务安全性，风险较低。",
+        "reasons": [
+          "变更将手动提交事务改为使用事务上下文管理器，确保了事务的原子性，减少了忘记提交或异常时未回滚的风险"
+        ],
+        "focus_areas": [
+          "测试事务上下文管理器是否正确处理异常情况",
+          "验证事务边界是否正确，确保相关操作都在同一事务中"
+        ]
+      },
+      "assess_seconds": 1.92,
+      "cached_assess": true,
+      "verify": {
+        "risk_level": "low",
+        "score": 20,
+        "blocking": false,
+        "summary": "代码中没有发现真实存在的风险",
+        "reasons": [],
+        "dropped": [
+          "变更将手动提交事务改为使用事务上下文管理器，确保了事务的原子性，减少了忘记提交或异常时未回滚的风险 - 这个描述实际上是对代码改进的正面评价，而不是风险。在代码中，pay_notify方法确实使用了事务上下文管理器(with self.conn:)，这是一个良好的实践，而不是风险。"
+        ],
+        "focus_areas": [
+          "测试事务上下文管理器是否正确处理异常情况",
+          "验证事务边界是否正确，确保相关操作都在同一事务中"
+        ]
+      },
+      "verify_seconds": 1.81,
+      "cached_verify": true
+    }
+  ]
+}

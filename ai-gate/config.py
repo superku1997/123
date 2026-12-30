@@ -66,6 +66,11 @@ class Config:
     # 手动/CI 触发接口的令牌：留空则不校验（仅限本机）；公网部署务必设置
     api_token = os.getenv("API_TOKEN", "")
 
+    # 审查本身跑不起来（超时、模型报错、进程重启中断）时的策略：
+    # 默认 fail-open —— 门禁降级为不阻断并告警，避免一次服务抖动卡死整个仓库。
+    # 设成 0 则退回 fail-closed：跑不起来也判红，宁拦不放。
+    gate_fail_open = os.getenv("GATE_FAIL_OPEN", "1").strip().lower() not in ("0", "false", "no")
+
     # 私有仓库 + Deploy Key：把这些域名的 https clone 地址自动改写成 SSH
     # （GitHub 的 push 报文里给的是 https 地址，不改写会要求输入账号密码）
     git_ssh_hosts = {
