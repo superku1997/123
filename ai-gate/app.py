@@ -72,10 +72,9 @@ def _recover_on_start():
     for task_id in list(INTERRUPTED):
         task = get(task_id) or {}
         error = task.get("error") or "服务重启，任务在执行中被中断"
-        _close_check_run(
+        _close_status(
             task_id,
             task.get("pr") or {},
-            task.get("check_run_id"),
             {"allowed": False, "action": "审查中断"},
             {},
             None,
@@ -111,26 +110,26 @@ def _pr_base(repo_path, base, head):
         return base
 
 
-def _open_check_run(task_id, pr):
-    """受理即上报 in_progress，PR 页面立刻能看到「审查中」。
+def _open_status(task_id, pr):
+    """受理即上报 pending，PR 页面立刻能看到「审查中」。
 
     上报失败只记在任务上，不阻断审查本身：GitHub 挂了不该让门禁连带失效。
     """
     try:
-        return github_check.create_check_run(
+        return github_check.start_status(
             pr["repo_full_name"], pr["head_sha"], "AI 风险审查中", "正在拉取代码并评估本次变更风险…"
         )
     except Exception as exc:  # noqa: BLE001 上报属旁路，异常不外抛
-        update(task_id, check_run_error=f"创建检查项失败：{exc}")
+        update(task_id, status_error=f"上报审查中状态失败：{exc}")
         return None
 
 
-def _close_check_run(task_id, pr, check_run_id, decision, risk, revert, failed=False, reason=None):
+def _close_status(task_id, pr, decision, risk, revert, failed=False, reason=None):
     """回写最终结论。
 
     审查本身出错也判 failure：门禁的语义是「没通过就不许合并」，静默放行比误拦危险得多。
     """
-    if not pr or not check_run_id:
+    if not pr or not pr.get("head_sha"):
         return
     allowed = bool(decision.get("allowed")) and not failed
     conclusion = "success" if allowed else "failure"
@@ -151,16 +150,16 @@ def _close_check_run(task_id, pr, check_run_id, decision, risk, revert, failed=F
         lines.append(f"回滚命令：`{revert['revert_cmd'].splitlines()[0]}`")
 
     try:
-        github_check.complete_check_run(
+        github_check.finish_status(
             pr["repo_full_name"],
-            check_run_id,
+            pr["head_sha"],
             conclusion,
             title,
             "\n".join(lines),
-            details_url=f"{CONFIG.public_base_url}/reports/{task_id}",
+            target_url=f"{CONFIG.public_base_url}/reports/{task_id}",
         )
     except Exception as exc:  # noqa: BLE001
-        update(task_id, check_run_error=f"回写检查项失败：{exc}")
+        update(task_id, status_error=f"回写审查结论失败：{exc}")
 
 
 def _start_task(repo_url, before, after, source, pr=None):
@@ -218,12 +217,12 @@ def _run(task_id):
     if not task:
         return
     pr = task.get("pr") or {}
-    # check_run_id 落盘，进程重启后仍能定位到那条检查项并收尾
-    check_run_id = task.get("check_run_id")
+    # 状态上报只依赖 PR 的 head_sha，重试时同一提交会覆盖上一条状态，不需要记 id
+    check_sha = task.get("check_sha")
     try:
-        if pr and not check_run_id:
-            check_run_id = _open_check_run(task_id, pr)
-            update(task_id, check_run_id=check_run_id)
+        if pr and not check_sha:
+            check_sha = _open_status(task_id, pr)
+            update(task_id, check_sha=check_sha)
 
         update(task_id, state="running", stage="拉取代码")
         repo_path = sync_repo(task["repo_url"], task["after"] or None)
@@ -236,7 +235,7 @@ def _run(task_id):
         if not diff_info["diff"].strip():
             decision = {"action": "无变更", "allowed": True}
             update(task_id, state="success", stage="完成", decision=decision, finished_at=now_str())
-            _close_check_run(task_id, pr, check_run_id, decision, {}, None)
+            _close_status(task_id, pr, decision, {}, None)
             return
 
         update(task_id, stage="加载用例")
@@ -273,7 +272,7 @@ def _run(task_id):
             case_count=len(case_results),
             finished_at=now_str(),
         )
-        _close_check_run(task_id, pr, check_run_id, decision, risk, revert)
+        _close_status(task_id, pr, decision, risk, revert)
     except Exception as exc:  # noqa: BLE001 任务线程需兜住所有异常并回传
         update(
             task_id,
@@ -282,7 +281,7 @@ def _run(task_id):
             error=f"{exc}\n{traceback.format_exc(limit=3)}",
             finished_at=now_str(),
         )
-        _close_check_run(task_id, pr, check_run_id, {"allowed": False, "action": "审查异常"}, {}, None, failed=True)
+        _close_status(task_id, pr, {"allowed": False, "action": "审查异常"}, {}, None, failed=True)
 
 
 @app.get("/")
@@ -435,8 +434,8 @@ def retry_task(task_id):
         stage="排队",
         error=None,
         finished_at=None,
-        # 旧检查项在失败/中断时已收尾，重试必须新建一条，否则会把旧结论覆盖回去
-        check_run_id=None,
+        # 重试会重新上报同一条状态，先清掉旧的定位信息
+        check_sha=None,
         risk=None,
         review=None,
         decision=None,

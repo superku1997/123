@@ -1,0 +1,2 @@
+# 容器里的入口脚本必须是 LF，否则 exec 会报 “no such file or directory”
+*.sh text eol=lf

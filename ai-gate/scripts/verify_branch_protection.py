@@ -1,7 +1,7 @@
 """本地闭环验证分支保护脚本：假 GitHub API + 真脚本子进程。
 
 不碰公网、不需要真 token，验证四件事：
-1. 检查项从未上报过时，脚本拒绝配置（避免 PR 被永久卡住）
+1. 状态从未上报过时，脚本拒绝配置（避免 PR 被永久卡住）
 2. --force 才能越过该拦截，且 PUT 的参数只动 required_status_checks
 3. 设置后会回读确认，回读不到就报失败
 4. --remove 走 DELETE；token 无 admin 权限时给出明确结论并失败退出
@@ -15,7 +15,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECK_NAME = "ai-gate/risk-review"
@@ -58,11 +58,9 @@ class FakeGitHub(BaseHTTPRequestHandler):
             )
         if path == "/repos/demo/repo/branches/main":
             return self._reply(200, {"name": "main", "commit": {"sha": HEAD_SHA}})
-        if path.startswith("/repos/demo/repo/commits/") and path.endswith("/check-runs"):
-            query = parse_qs(parsed.query)
-            wanted = (query.get("check_name") or [""])[0]
-            total = STATE["reported_checks"] if wanted == CHECK_NAME else 0
-            return self._reply(200, {"total_count": total, "check_runs": []})
+        if path.startswith("/repos/demo/repo/commits/") and path.endswith("/status"):
+            statuses = [{"context": CHECK_NAME, "state": "success"}] if STATE["reported_checks"] else []
+            return self._reply(200, {"state": "success" if statuses else "pending", "statuses": statuses})
         if path == "/repos/demo/repo/branches/main/protection":
             if not STATE["admin"]:
                 return self._reply(403, {"message": "Resource not accessible by integration"})

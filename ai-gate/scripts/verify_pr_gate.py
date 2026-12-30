@@ -101,8 +101,10 @@ def main():
     os.environ["API_TOKEN"] = TOKEN
 
     from app import app as gate
+    from config import CONFIG
     from tasks import all_tasks, get
 
+    check_name = CONFIG.check_run_name
     head = git(ROOT, "rev-parse", "HEAD")
     base = git(ROOT, "rev-parse", f"{head}~1") if head else ""
     if not head:
@@ -147,25 +149,33 @@ def main():
     with CALL_LOCK:
         calls = list(CALLS)
     starts = [c for c in calls if c["method"] == "POST"]
-    finishes = [c for c in calls if c["method"] == "PATCH"]
+    finishes = [c for c in calls if c["method"] == "POST"]
 
     ok = True
     ok &= check("受理了 pull_request 事件", resp.status_code == 202, f"HTTP {resp.status_code}")
-    ok &= check("按 head.sha 建检查项", bool(starts) and starts[0]["payload"].get("head_sha") == head)
+    ok &= check("按 head.sha 上报状态", bool(starts) and starts[0]["path"].endswith(f"/statuses/{head}"))
     ok &= check(
-        "检查项先上报 in_progress",
-        bool(starts) and starts[0]["payload"].get("status") == "in_progress",
+        "先上报 pending",
+        bool(starts) and starts[0]["payload"].get("state") == "pending",
     )
-    ok &= check("检查项最终 completed", bool(finishes) and finishes[0]["payload"].get("status") == "completed")
+    ok &= check(
+        "最终上报结论",
+        len(starts) > 1 and starts[-1]["payload"].get("state") in ("success", "failure"),
+    )
     expected = "success" if decision.get("allowed") else "failure"
     ok &= check(
         "结论与审查结果一致",
-        bool(finishes) and finishes[0]["payload"].get("conclusion") == expected,
-        f"conclusion={finishes[0]['payload'].get('conclusion') if finishes else '-'}，期望 {expected}",
+        len(starts) > 1 and starts[-1]["payload"].get("state") == expected,
+        f"state={starts[-1]['payload'].get('state') if len(starts) > 1 else '-'}，期望 {expected}",
     )
     ok &= check(
         "详情链接指向报告",
-        bool(finishes) and (finishes[0]["payload"].get("details_url") or "").endswith(f"/reports/{task_id}"),
+        len(starts) > 1 and (starts[-1]["payload"].get("target_url") or "").endswith(f"/reports/{task_id}"),
+    )
+    ok &= check(
+        "上下文名与 CHECK_RUN_NAME 一致",
+        bool(starts) and starts[0]["payload"].get("context") == check_name,
+        f"context={starts[0]['payload'].get('context') if starts else '-'}",
     )
 
     before_count = len(all_tasks())

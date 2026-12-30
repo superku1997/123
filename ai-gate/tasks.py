@@ -84,7 +84,7 @@ def new_task(repo_url, before, after, source, pr=None):
         "after": after,
         "source": source,
         "pr": pr,
-        "check_run_id": None,
+        "check_sha": None,
         "state": "pending",
         "stage": "排队",
         "created_at": now_str(),

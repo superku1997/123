@@ -114,11 +114,27 @@ def check_check_run_and_protection(repo, branch, check_name, token):
         record("FAIL", f"读取分支 {branch}", f"HTTP {status}")
         return
 
-    status, body = call(
-        "get", f"/repos/{repo}/commits/{head_sha}/check-runs?check_name={check_name}&per_page=1", token
+    # 状态是上报在 PR 提交上的，受保护分支自己的提交通常没有，因此把打开的 PR 也纳入检查
+    candidates = [head_sha]
+    status, body = call("get", f"/repos/{repo}/pulls?state=open&per_page=5", token)
+    if status == 200:
+        for pr in _loads(body, []) if isinstance(_loads(body, []), list) else []:
+            sha = ((pr.get("head") or {}).get("sha")) or ""
+            if sha and sha not in candidates:
+                candidates.append(sha)
+
+    hit = ""
+    for sha in candidates:
+        status, body = call("get", f"/repos/{repo}/commits/{sha}/status", token)
+        contexts = [item.get("context") for item in _loads(body, {}).get("statuses", [])] if status == 200 else []
+        if check_name in contexts:
+            hit = sha
+            break
+    record(
+        "PASS" if hit else "FAIL",
+        f"{check_name} 已在上报过",
+        f"提交 {hit[:8]}" if hit else "还没上报过，先让一个 PR 触发审查",
     )
-    total = _loads(body, {}).get("total_count", 0) if status == 200 else 0
-    record("PASS" if total else "FAIL", f"{check_name} 已在 {branch} 最新提交上报", f"次数 {total}" if total else "还没上报过，先让一个 PR 触发审查")
 
     status, body = call("get", f"/repos/{repo}/branches/{branch}/protection", token)
     if status == 200:

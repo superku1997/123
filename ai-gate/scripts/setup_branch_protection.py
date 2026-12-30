@@ -1,11 +1,11 @@
 """一键配置分支保护：把 AI 审查的 Check Run 设为必需检查项。
 
 顺序很重要，配错会让所有 PR 被永久卡住：
-1. 服务已部署，且 GitHub 能访问到（webhook 投递得通、Check Runs 能回调）
-2. 该分支上至少有一次 PR 触发过审查，这个 check 真实上报过一次
+1. 服务已部署，且 GitHub 能访问到（webhook 投递得通、状态能回写）
+2. 该分支上至少有一次 PR 触发过审查，这个状态真实上报过一次
 3. 用有 admin 权限的 token：经典 PAT 需 repo 权限；细粒度 token 需 Administration: Read and write
 
-脚本对自己的行为负责：设置前先确认「这个 check 在该分支最新提交上真的上报过」，
+脚本对自己的行为负责：设置前先确认「这个状态在候选提交上真的上报过」，
 设置后再回读一次确认生效，避免出现「配了一个永不出现的检查项，所有 PR 卡死」。
 第 2 步不满足时默认拒绝执行，确认要提前配置才加 --force。
 
@@ -32,20 +32,24 @@ DEFAULT_API_URL = "https://api.github.com"
 
 
 def default_setting(name, fallback):
-    """先读 .env / 环境变量里的配置，读不到再用兜底值。
+    """先读环境变量，再读 .env 里的配置，读不到才用兜底值。
 
     直接 os.getenv 拿不到 .env 里的值（.env 由 config.py 加载），
     这正是「token 明明填了，脚本却报缺少 token」的常见原因。
+    环境变量的优先级最高，这样显式传 GITHUB_TOKEN="" 也能真正关掉。
     """
+    env_key = name.upper()
+    if env_key in os.environ:
+        return os.environ[env_key]
     try:
         from config import CONFIG
 
         value = getattr(CONFIG, name, None)
         if value:
             return value
-    except Exception:  # noqa: BLE001 没有 config/.env 时退化为纯环境变量
+    except Exception:  # noqa: BLE001 没有 config/.env 时退化为兜底值
         pass
-    return os.getenv(name.upper(), fallback)
+    return fallback
 
 
 def detect_repo():
@@ -147,20 +151,16 @@ def preflight(repo, branch, check_name, token, api_url):
 
     total = 0
     for sha in candidates:
-        status, body = call(
-            "get",
-            f"/repos/{repo}/commits/{sha}/check-runs?check_name={check_name}&per_page=1",
-            token,
-            api_url=api_url,
-        )
+        # 用 combined status 而不是 check-runs：PAT 无法创建 check run，只会上报 commit status
+        status, body = call("get", f"/repos/{repo}/commits/{sha}/status", token, api_url=api_url)
         if status != 200:
-            notes.append(f"查询 {sha[:8]} 的检查项失败（HTTP {status}），无法确认是否上报过")
+            notes.append(f"查询 {sha[:8]} 的状态失败（HTTP {status}），无法确认是否上报过")
             soft = True
             continue
-        count = _json(body).get("total_count", 0)
-        if count:
-            total += count
-            notes.append(f"提交 {sha[:8]} 上名为 {check_name} 的检查项数量：{count}")
+        contexts = [item.get("context") for item in _json(body).get("statuses", [])]
+        if check_name in contexts:
+            total += 1
+            notes.append(f"提交 {sha[:8]} 上存在名为 {check_name} 的状态")
 
     if not total:
         notes.append(f"所有候选提交上都没有 {check_name}：先让这个分支上的 PR 触发一次审查，看到 check 出现后再配置")
@@ -234,16 +234,25 @@ def main():
         print(body)
         return 0 if status in (200, 204) else 1
 
-    status, body = call(
-        "put",
-        path,
-        args.token,
-        {"strict": bool(args.strict), "contexts": [args.check_name]},
-        api_url=api_url,
-    )
+    payload = {"strict": bool(args.strict), "contexts": [args.check_name]}
+    status, body = call("put", path, args.token, payload, api_url=api_url)
     print(f"\n[提交] PUT {path} -> {status}")
     print(body)
-    if status != 200:
+
+    if status == 404:
+        # 分支保护从未开启时，子接口一律 404，必须先整体开启再写入必需检查
+        full_path = f"/repos/{repo}/branches/{args.branch}/protection"
+        full = {
+            "required_status_checks": payload,
+            "enforce_admins": False,
+            "required_pull_request_reviews": None,
+            "restrictions": None,
+        }
+        status, body = call("put", full_path, args.token, full, api_url=api_url)
+        print(f"[回退] 分支保护未开启，改为 PUT {full_path} -> {status}")
+        print(str(body)[:400])
+
+    if status not in (200, 201):
         print("\n结论：设置失败，分支保护未生效")
         return 1
 
