@@ -106,3 +106,5 @@ class OrderService:
 
     def _sign(self, order) -> str:
         return f"{order['id']}:{order['mch_no']}:{CHANNEL_SECRET[:8]}"
+
+# ai-gate 联调触发点
